@@ -1,0 +1,2734 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d0f0d" />
+    <meta name="description" content="Free chess game review. Upload a PGN and analyze it with Stockfish right in your browser." />
+    <title>Fianchetto – Free Chess Game Review</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.1.1/assets/chessground.base.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.1.1/assets/chessground.cburnett.css" />
+    <style>
+:root {
+  --bg: #0b0d0b;
+  --bg2: #121512;
+  --panel: #171a17;
+  --panel2: #1e221e;
+  --line: #2a302a;
+  --text: #e8ebe6;
+  --muted: #8c968a;
+  --accent: #5fbf4a;
+  --accent2: #7ad463;
+  --danger: #e0534f;
+  --radius: 12px;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: radial-gradient(1200px 600px at 20% -10%, #14211a 0%, var(--bg) 55%);
+  color: var(--text);
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: default; opacity: 0.4; }
+h3 { margin: 0 0 6px; }
+p { margin: 8px 0; }
+
+.muted { color: var(--muted); }
+.tiny { font-size: 12px; }
+.center { text-align: center; }
+.error { color: var(--danger); font-size: 13px; }
+
+/* ---------- app shell */
+.app { min-height: 100%; display: flex; flex-direction: column; }
+.top {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 18px; border-bottom: 1px solid var(--line);
+  background: rgba(11, 13, 11, 0.85); backdrop-filter: blur(8px);
+  position: sticky; top: 0; z-index: 20;
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: 0.2px; }
+.logo { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--accent); color: #0b140b; font-size: 20px; }
+.brand .tag { font-weight: 500; font-size: 12px; color: var(--muted); border: 1px solid var(--line); padding: 2px 8px; border-radius: 99px; }
+
+.layout {
+  flex: 1; display: grid; gap: 18px; padding: 18px;
+  grid-template-columns: minmax(0, 1fr) 440px;
+  max-width: 1400px; width: 100%; margin: 0 auto;
+  align-items: start;
+}
+.boardcol { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: min(760px, calc(100vh - 190px)); margin-inline: auto; min-width: 320px; }
+.boardrow { display: flex; gap: 8px; align-items: stretch; }
+.boardbox { position: relative; flex: 1; min-width: 0; }
+
+/* ---------- board */
+.board-wrap { position: relative; width: 100%; aspect-ratio: 1; border-radius: 6px; overflow: hidden; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.55); }
+.cg-host { width: 100%; height: 100%; }
+.cg-host cg-board {
+  background-color: #ebecd0;
+  background-image: conic-gradient(#739552 25%, #ebecd0 0 50%, #739552 0 75%, #ebecd0 0);
+  background-size: 25% 25%;
+}
+.cg-host cg-board square.last-move { background-color: rgba(246, 246, 105, 0.5); }
+.cg-host cg-board square.selected { background-color: rgba(20, 85, 30, 0.5); }
+.cg-host cg-board square.move-dest { background: radial-gradient(rgba(20, 85, 30, 0.5) 22%, transparent 24%); }
+.cg-host cg-board square.move-dest:hover { background: rgba(20, 85, 30, 0.35); }
+.cg-host cg-board square.oc.move-dest { background: radial-gradient(transparent 0%, transparent 80%, rgba(20, 85, 30, 0.5) 82%); }
+.cg-host cg-board square.check { background: radial-gradient(ellipse at center, rgba(255, 0, 0, 1) 0%, rgba(231, 0, 0, 1) 25%, rgba(169, 0, 0, 0) 89%, rgba(158, 0, 0, 0) 100%); }
+.cg-host coords { font-weight: 700; font-size: 11px; opacity: 0.85; }
+.cg-host coords.ranks coord:nth-child(odd) { color: #739552; }
+.cg-host coords.ranks coord:nth-child(even) { color: #ebecd0; }
+.cg-host coords.files coord:nth-child(odd) { color: #739552; }
+.cg-host coords.files coord:nth-child(even) { color: #ebecd0; }
+.badge-cell { position: absolute; width: 12.5%; height: 12.5%; pointer-events: none; z-index: 6; }
+.badge {
+  position: absolute; right: -2px; top: -2px; transform: translate(10%, -10%);
+  min-width: 26px; height: 26px; padding: 0 5px; border-radius: 13px;
+  display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 13px;
+  border: 2px solid #0b0d0b; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.promo-overlay { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; z-index: 12; border-radius: 6px; }
+.promo { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.promo-btn { width: 56px; height: 56px; font-size: 38px; line-height: 1; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; color: #fff; }
+.promo-btn:hover { background: var(--accent); color: #0b140b; }
+
+/* ---------- eval bar */
+.evalbar { position: relative; width: 26px; flex: none; background: #262626; border-radius: 4px; overflow: hidden; }
+.evalbar-white { position: absolute; left: 0; right: 0; bottom: 0; background: #ececec; transition: height 0.35s ease; }
+.evalbar.flipped .evalbar-white { bottom: auto; top: 0; }
+.evalbar-label { position: absolute; left: 0; right: 0; text-align: center; font-size: 10px; font-weight: 700; padding: 3px 0; }
+.evalbar-label.bottom { bottom: 0; } .evalbar-label.top { top: 0; }
+.evalbar-label.on-white { color: #1a1a1a; } .evalbar-label.on-black { color: #e6e6e6; }
+
+/* ---------- player bars / controls */
+.playerbar { display: flex; align-items: center; gap: 8px; padding: 2px 4px; min-height: 26px; padding-left: 38px; }
+.pname { font-weight: 600; }
+.pacc { margin-left: auto; font-size: 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: 99px; padding: 1px 9px; color: var(--accent2); }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #555; flex: none; }
+.dot.white { background: #f1f1f1; } .dot.black { background: #151515; }
+
+.controls { display: flex; gap: 8px; padding-left: 34px; }
+.ctl {
+  flex: 1; height: 46px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--panel2); font-size: 18px; transition: background 0.15s, transform 0.05s;
+}
+.ctl:hover:not(:disabled) { background: #283028; }
+.ctl:active:not(:disabled) { transform: translateY(1px); }
+.ctl.flip { flex: 1.5; font-size: 14px; font-weight: 600; }
+.statusline { padding-left: 38px; min-height: 22px; font-size: 13px; }
+.link { background: none; border: 0; color: var(--accent2); text-decoration: underline; padding: 0; }
+
+/* ---------- panel */
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; display: flex; flex-direction: column; overflow: hidden; max-height: calc(100vh - 100px); position: sticky; top: 74px; }
+.tabs { display: flex; border-bottom: 1px solid var(--line); background: var(--bg2); }
+.tabs button { flex: 1; padding: 12px 4px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font-weight: 600; font-size: 14px; transition: color 0.15s; }
+.tabs button:hover { color: var(--text); }
+.tabs button.on { color: var(--accent2); border-bottom-color: var(--accent); }
+.panel-body { overflow-y: auto; padding: 14px; flex: 1; }
+.stack { display: flex; flex-direction: column; gap: 12px; animation: fade 0.2s ease; }
+@keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.card { background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+.card.empty { text-align: center; padding: 28px 18px; }
+.row { display: flex; align-items: center; } .row.gap { gap: 8px; } .row.between { justify-content: space-between; } .row.wrap { flex-wrap: wrap; }
+
+.btn { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 8px 14px; font-weight: 600; transition: background 0.15s, border-color 0.15s; }
+.btn:hover:not(:disabled) { border-color: #3d463d; background: #232823; }
+.btn.primary { background: var(--accent); color: #0b140b; border-color: var(--accent); }
+.btn.primary:hover:not(:disabled) { background: var(--accent2); border-color: var(--accent2); }
+.btn.small { padding: 4px 10px; font-size: 12.5px; }
+.btn.danger { color: #ff8b87; }
+.btn.wide { width: 100%; padding: 12px; font-size: 16px; }
+
+.game-title { font-weight: 700; font-size: 17px; }
+.sides { gap: 10px; }
+.side-card { flex: 1; background: var(--panel); border-radius: 10px; padding: 10px 12px; border: 1px solid var(--line); }
+.side-head { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; overflow: hidden; white-space: nowrap; }
+.side-name { overflow: hidden; text-overflow: ellipsis; }
+.big-acc { font-size: 34px; font-weight: 800; color: var(--accent2); line-height: 1.1; margin-top: 4px; }
+.big-acc small { font-size: 16px; }
+.graph { display: block; width: 100%; height: 84px; margin-top: 12px; border-radius: 8px; cursor: pointer; }
+
+.progress { height: 8px; background: #0c0f0c; border-radius: 99px; overflow: hidden; margin: 10px 0 12px; }
+.progress > div { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width 0.2s; }
+
+table.stats { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.stats th { text-align: right; font-size: 12px; color: var(--muted); font-weight: 600; padding-bottom: 6px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.stats td { padding: 4px 0; text-align: right; font-variant-numeric: tabular-nums; }
+table.stats td:first-child { text-align: left; }
+table.stats tr.sep td { border-top: 1px solid var(--line); padding-top: 8px; }
+.eco { display: inline-block; background: var(--accent); color: #0b140b; font-weight: 800; font-size: 12px; padding: 1px 7px; border-radius: 6px; margin-right: 6px; }
+
+.cls-badge { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 5px; border-radius: 13px; color: #fff; font-weight: 800; font-size: 13px; flex: none; }
+.cls-badge.small { min-width: 20px; height: 20px; font-size: 11px; border-radius: 10px; }
+
+.coach { border-width: 1.5px; }
+.coach-title { font-weight: 700; font-size: 16px; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 13.5px; margin: 8px 0; }
+.kv span { color: var(--muted); }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.tag { font-size: 11.5px; background: var(--panel); border: 1px solid var(--line); border-radius: 99px; padding: 2px 9px; color: var(--accent2); }
+.check { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); margin-top: 8px; }
+
+/* moves */
+.moves { padding: 8px; }
+.mrow { display: grid; grid-template-columns: 34px 1fr 1fr; align-items: center; }
+.mno { color: var(--muted); font-size: 13px; padding-left: 6px; }
+.mv { display: flex; align-items: center; gap: 6px; background: none; border: 0; border-radius: 7px; padding: 5px 8px; text-align: left; font-weight: 600; }
+.mv:hover { background: #262c26; }
+.mv.active { background: var(--accent); color: #0b140b; }
+.mv.empty { display: block; }
+
+/* engine lines */
+.switch { position: relative; width: 44px; height: 24px; display: inline-block; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch span { position: absolute; inset: 0; background: #333a33; border-radius: 99px; transition: 0.2s; cursor: pointer; }
+.switch span::before { content: ''; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: 0.2s; }
+.switch input:checked + span { background: var(--accent); }
+.switch input:checked + span::before { transform: translateX(20px); }
+.lines { padding: 6px; }
+.line { display: flex; align-items: baseline; gap: 10px; width: 100%; background: none; border: 0; border-radius: 8px; padding: 8px; text-align: left; }
+.line:hover { background: #262c26; }
+.score { font-weight: 800; min-width: 54px; text-align: center; padding: 2px 6px; border-radius: 6px; font-variant-numeric: tabular-nums; font-size: 13px; }
+.score.w { background: #e9ece6; color: #161916; } .score.b { background: #2c312c; color: #e9ece6; }
+.pv { flex: 1; font-size: 13.5px; }
+
+/* games */
+.drop { border: 1.5px dashed #3a443a; border-radius: 12px; padding: 20px; text-align: center; margin: 10px 0; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.drop:hover { border-color: var(--accent); background: rgba(95, 191, 74, 0.05); }
+.paste { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: var(--text); padding: 10px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; resize: vertical; margin-bottom: 10px; }
+.paste:focus, .field input:focus { outline: 2px solid rgba(95, 191, 74, 0.5); outline-offset: 0; }
+.glist, .folder { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.grow, .lib-item { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; }
+.lib-item { flex-direction: column; align-items: stretch; }
+.lib-item.current { border-color: var(--accent); }
+.gmain { flex: 1; background: none; border: 0; text-align: left; display: flex; flex-direction: column; padding: 4px; min-width: 0; font-weight: 600; }
+.gmain span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.folder-name { font-weight: 700; font-size: 13px; color: var(--accent2); margin-top: 10px; }
+
+/* settings */
+.field { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; font-size: 14px; }
+.field input[type='number'] { background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 7px 10px; width: 100%; }
+.field input[type='range'] { accent-color: var(--accent); width: 100%; }
+.presets { margin: 10px 0 0; }
+
+.toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: #202620; border: 1px solid var(--accent); padding: 10px 16px; border-radius: 10px; z-index: 50; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); animation: fade 0.2s ease; }
+
+/* ---------- responsive */
+@media (max-width: 1020px) {
+  .layout { grid-template-columns: 1fr; padding: 10px; }
+  .boardcol { max-width: 640px; }
+  .panel { position: static; max-height: none; }
+  .panel-body { overflow: visible; }
+  .top .tag { display: none; }
+}
+@media (max-width: 520px) {
+  .boardcol { min-width: 0; }
+  .playerbar, .statusline { padding-left: 4px; }
+  .controls { padding-left: 0; }
+  .ctl.flip { font-size: 12px; }
+  .evalbar { width: 18px; }
+  .evalbar-label { font-size: 8px; }
+  .layout { padding: 6px; gap: 10px; }
+  .badge { min-width: 22px; height: 22px; font-size: 11px; }
+}
+
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="importmap">
+      {
+        "imports": {
+          "react": "https://esm.sh/react@18.3.1",
+          "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
+          "chess.js": "https://esm.sh/chess.js@1.0.0-beta.8",
+          "chessground": "https://esm.sh/chessground@9.1.1"
+        }
+      }
+    </script>
+    <script src="https://unpkg.com/@babel/standalone@7.25.6/babel.min.js"></script>
+    <script type="text/babel" data-presets="typescript,react" data-type="module">
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Chess } from 'chess.js';
+import { Chessground } from 'chessground';
+
+/* ==========================================================================
+   1. CLASSIFY & SCORING MATH (from src/lib/classify.ts)
+   ========================================================================== */
+export type Cls =
+  | 'brilliant'
+  | 'great'
+  | 'best'
+  | 'excellent'
+  | 'good'
+  | 'book'
+  | 'inaccuracy'
+  | 'mistake'
+  | 'blunder';
+
+export const CLS_ORDER: Cls[] = [
+  'brilliant',
+  'great',
+  'best',
+  'excellent',
+  'good',
+  'book',
+  'inaccuracy',
+  'mistake',
+  'blunder',
+];
+
+export type Color = 'w' | 'b';
+
+export interface Score {
+  cp?: number;
+  mate?: number;
+}
+
+export interface Thresholds {
+  bestMaxLoss: number;
+  excellentMax: number;
+  goodMax: number;
+  inaccuracyMax: number;
+  mistakeMax: number;
+  greatGap: number;
+  greatMaxWinBefore: number;
+  brilliantMinSacrifice: number;
+  brilliantMaxLoss: number;
+  brilliantMinWinAfter: number;
+  brilliantMaxWinBefore: number;
+}
+
+export const DEFAULT_THRESHOLDS: Thresholds = {
+  bestMaxLoss: 0.3,
+  excellentMax: 2,
+  goodMax: 5,
+  inaccuracyMax: 10,
+  mistakeMax: 20,
+  greatGap: 12,
+  greatMaxWinBefore: 90,
+  brilliantMinSacrifice: 2,
+  brilliantMaxLoss: 2,
+  brilliantMinWinAfter: 40,
+  brilliantMaxWinBefore: 85,
+};
+
+export function scoreToCp(s: Score): number {
+  if (s.mate !== undefined) {
+    if (s.mate === 0) return s.cp ?? 0;
+    const sign = s.mate > 0 ? 1 : -1;
+    return sign * (21 - Math.min(10, Math.abs(s.mate))) * 100;
+  }
+  return s.cp ?? 0;
+}
+
+export function clampCp(cp: number, lim = 1000): number {
+  return Math.max(-lim, Math.min(lim, cp));
+}
+
+export function winPercent(cp: number): number {
+  const c = Math.max(-2000, Math.min(2000, cp));
+  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * c)) - 1);
+}
+
+export function moverWin(score: Score, color: Color): number {
+  const w = winPercent(scoreToCp(score));
+  return color === 'w' ? w : 100 - w;
+}
+
+export function moveAccuracy(loss: number): number {
+  const a = 103.1668 * Math.exp(-0.04354 * Math.max(0, loss)) - 3.1669 + 1;
+  return Math.max(0, Math.min(100, a));
+}
+
+function stdDev(xs: number[]): number {
+  const m = xs.reduce((a, b) => a + b, 0) / xs.length;
+  return Math.sqrt(xs.reduce((a, b) => a + (b - m) * (b - m), 0) / xs.length);
+}
+
+export function gameAccuracy(whiteWin: number[], accs: number[], colors: Color[], side: Color): number | null {
+  const n = accs.length;
+  if (n === 0) return null;
+  const windowSize = Math.max(2, Math.min(8, Math.floor(whiteWin.length / 10)));
+  const windows: number[][] = [];
+  const pad = Math.max(0, Math.min(windowSize, whiteWin.length) - 2);
+  for (let i = 0; i < pad; i++) windows.push(whiteWin.slice(0, windowSize));
+  for (let i = 0; i + windowSize <= whiteWin.length; i++) windows.push(whiteWin.slice(i, i + windowSize));
+  const weights = windows.map((w) => Math.max(0.5, Math.min(12, stdDev(w))));
+
+  let num = 0;
+  let den = 0;
+  let inv = 0;
+  let cnt = 0;
+  for (let i = 0; i < n; i++) {
+    if (colors[i] !== side) continue;
+    const w = weights[i] ?? 1;
+    num += accs[i] * w;
+    den += w;
+    inv += 1 / Math.max(1, accs[i]);
+    cnt++;
+  }
+  if (cnt === 0) return null;
+  const weighted = num / den;
+  const harmonic = cnt / inv;
+  return (weighted + harmonic) / 2;
+}
+
+export interface ClassifyInput {
+  isBook: boolean;
+  playedIsBest: boolean;
+  winBefore: number;
+  winAfter: number;
+  winSecond: number | null;
+  sacrifice: number;
+}
+
+export interface ClassifyResult {
+  cls: Cls;
+  loss: number;
+}
+
+export function classifyMove(inp: ClassifyInput, t: Thresholds = DEFAULT_THRESHOLDS): ClassifyResult {
+  const loss = inp.playedIsBest ? 0 : Math.max(0, inp.winBefore - inp.winAfter);
+  if (inp.isBook) return { cls: 'book', loss };
+
+  if (loss <= t.brilliantMaxLoss) {
+    if (inp.sacrifice >= t.brilliantMinSacrifice && inp.winAfter >= t.brilliantMinWinAfter && inp.winBefore <= t.brilliantMaxWinBefore) {
+      return { cls: 'brilliant', loss };
+    }
+  }
+  if (loss <= t.bestMaxLoss) {
+    if (inp.winSecond !== null && inp.winBefore - inp.winSecond >= t.greatGap && inp.winBefore <= t.greatMaxWinBefore) {
+      return { cls: 'great', loss };
+    }
+    return { cls: 'best', loss };
+  }
+  if (loss <= t.excellentMax) return { cls: 'excellent', loss };
+  if (loss <= t.goodMax) return { cls: 'good', loss };
+  if (loss <= t.inaccuracyMax) return { cls: 'inaccuracy', loss };
+  if (loss <= t.mistakeMax) return { cls: 'mistake', loss };
+  return { cls: 'blunder', loss };
+}
+
+export function formatScore(s: Score | undefined | null): string {
+  if (!s) return '–';
+  if (s.mate !== undefined) {
+    if (s.mate === 0) return (s.cp ?? 0) > 0 ? '1-0' : '0-1';
+    return (s.mate > 0 ? '' : '-') + '#' + Math.abs(s.mate);
+  }
+  const v = (s.cp ?? 0) / 100;
+  return (v > 0 ? '+' : '') + v.toFixed(2);
+}
+
+export function estimatePerformance(acpl: number): number {
+  return Math.round(Math.max(100, Math.min(3200, 3100 * Math.exp(-0.01 * acpl))));
+}
+
+/* ==========================================================================
+   2. META & TYPES (from src/lib/meta.ts & src/lib/types.ts)
+   ========================================================================== */
+export const CLS_META: Record<Cls, { label: string; color: string; glyph: string }> = {
+  brilliant: { label: 'Brilliant', color: '#1baca6', glyph: '!!' },
+  great: { label: 'Great move', color: '#5b8baf', glyph: '!' },
+  best: { label: 'Best', color: '#81b64c', glyph: '★' },
+  excellent: { label: 'Excellent', color: '#96bc4b', glyph: '✓' },
+  good: { label: 'Good', color: '#8f9a86', glyph: '•' },
+  book: { label: 'Book', color: '#a88865', glyph: 'B' },
+  inaccuracy: { label: 'Inaccuracy', color: '#f7c631', glyph: '?!' },
+  mistake: { label: 'Mistake', color: '#e58f2a', glyph: '?' },
+  blunder: { label: 'Blunder', color: '#ca3431', glyph: '??' },
+};
+
+export interface EngineLine {
+  multipv: number;
+  depth: number;
+  score: Score;
+  pv: string[];
+}
+
+export interface PositionEval {
+  lines: EngineLine[];
+  depth: number;
+  terminal?: boolean;
+}
+
+export interface MoveRec {
+  ply: number;
+  color: Color;
+  san: string;
+  uci: string;
+  from: string;
+  to: string;
+  fenBefore: string;
+  fenAfter: string;
+  piece: string;
+  captured?: string;
+  promotion?: string;
+}
+
+export interface ParsedGame {
+  id: string;
+  headers: Record<string, string>;
+  pgn: string;
+  startFen: string;
+  moves: MoveRec[];
+}
+
+export interface MoveReview {
+  cls: Cls;
+  evalBefore: Score;
+  evalAfter: Score;
+  winBefore: number;
+  winAfter: number;
+  loss: number;
+  cpLoss: number;
+  accuracy: number;
+  bestUci: string;
+  bestSan: string;
+  explanation: string;
+  tags: string[];
+  openingName?: string;
+}
+
+export interface SideStats {
+  accuracy: number | null;
+  acpl: number | null;
+  performance: number | null;
+  moves: number;
+  counts: Record<Cls, number>;
+}
+
+export interface OpeningInfo {
+  eco: string;
+  name: string;
+  ply: number;
+}
+
+export interface Summary {
+  white: SideStats;
+  black: SideStats;
+  opening: OpeningInfo | null;
+  bookMoves: number;
+  bookExit: number | null;
+  theory: { played: string; alternatives: string[] } | null;
+}
+
+export interface AnalysisSettings {
+  depth: number;
+  movetime: number;
+}
+
+export interface StoredAnalysis {
+  settings: AnalysisSettings;
+  positions: PositionEval[];
+  createdAt: number;
+}
+
+export interface SavedGame {
+  id: string;
+  name: string;
+  folder: string;
+  createdAt: number;
+  updatedAt: number;
+  pgn: string;
+  headers: Record<string, string>;
+  analysis?: StoredAnalysis;
+}
+
+/* ==========================================================================
+   3. SETTINGS & STORAGE (from src/lib/settings.ts & src/lib/storage.ts)
+   ========================================================================== */
+export interface Settings {
+  depth: number;
+  movetime: number;
+  multipv: number;
+  liveEngine: boolean;
+  showArrow: boolean;
+  thresholds: Thresholds;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  depth: 14,
+  movetime: 1000,
+  multipv: 3,
+  liveEngine: true,
+  showArrow: true,
+  thresholds: DEFAULT_THRESHOLDS,
+};
+
+export const PRESETS: { label: string; depth: number; movetime: number }[] = [
+  { label: 'Fast', depth: 10, movetime: 300 },
+  { label: 'Standard', depth: 14, movetime: 1000 },
+  { label: 'Deep', depth: 18, movetime: 3000 },
+];
+
+const SETTINGS_KEY = 'fianchetto.settings.v1';
+
+export function loadSettings(): Settings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    const p = JSON.parse(raw) as Partial<Settings>;
+    return { ...DEFAULT_SETTINGS, ...p, thresholds: { ...DEFAULT_THRESHOLDS, ...(p.thresholds ?? {}) } };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export function saveSettings(s: Settings) {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+  } catch {}
+}
+
+const DB_NAME = 'fianchetto';
+const STORE = 'games';
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? new Error('IndexedDB unavailable'));
+  });
+}
+
+async function dbTx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const db = await openDb();
+  return new Promise<T>((resolve, reject) => {
+    const t = db.transaction(STORE, mode);
+    const req = fn(t.objectStore(STORE));
+    t.oncomplete = () => { db.close(); resolve(req.result); };
+    t.onerror = () => { db.close(); reject(t.error ?? new Error('Storage error')); };
+    t.onabort = () => { db.close(); reject(t.error ?? new Error('Storage aborted')); };
+  });
+}
+
+export async function listGames(): Promise<SavedGame[]> {
+  const all = await dbTx<SavedGame[]>('readonly', (s) => s.getAll());
+  return all.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export async function putGame(g: SavedGame): Promise<void> {
+  await dbTx('readwrite', (s) => s.put(g));
+}
+
+export async function deleteGame(id: string): Promise<void> {
+  await dbTx('readwrite', (s) => s.delete(id));
+}
+
+/* ==========================================================================
+   4. OPENING DATABASE (from src/lib/openings.ts)
+   ========================================================================== */
+const RAW_OPENINGS = `
+A00|Polish Opening|b4
+A00|Grob Opening|g4
+A00|Hungarian Opening|g3
+A01|Nimzo-Larsen Attack|b3
+A02|Bird Opening|f4
+A03|Bird Opening: Dutch Variation|f4 d5
+A04|Zukertort Opening|Nf3
+A06|Réti Opening|Nf3 d5
+A07|Réti Opening: King's Indian Attack|Nf3 d5 g3
+A09|Réti Opening: Advance Variation|Nf3 d5 c4 d4
+A10|English Opening|c4
+A16|English Opening: Anglo-Indian Defense|c4 Nf6 Nc3
+A20|English Opening: King's English Variation|c4 e5
+A21|English Opening: King's English Variation, Reversed Sicilian|c4 e5 Nc3
+A30|English Opening: Symmetrical Variation|c4 c5
+A40|Queen's Pawn Game|d4
+A40|Englund Gambit|d4 e5
+A43|Old Benoni Defense|d4 c5
+A45|Indian Game|d4 Nf6
+A45|Trompowsky Attack|d4 Nf6 Bg5
+A46|Indian Game: Knights Variation|d4 Nf6 Nf3
+A50|Indian Game: Normal Variation|d4 Nf6 c4
+A51|Budapest Defense|d4 Nf6 c4 e5
+A56|Benoni Defense|d4 Nf6 c4 c5
+A57|Benko Gambit|d4 Nf6 c4 c5 d5 b5
+A80|Dutch Defense|d4 f5
+A83|Dutch Defense: Staunton Gambit|d4 f5 e4
+A84|Dutch Defense: Normal Variation|d4 f5 c4
+A87|Dutch Defense: Leningrad Variation|d4 f5 c4 Nf6 g3 g6 Bg2 Bg7 Nf3 O-O
+B00|King's Pawn Game|e4
+B00|Nimzowitsch Defense|e4 Nc6
+B01|Scandinavian Defense|e4 d5
+B01|Scandinavian Defense: Main Line|e4 d5 exd5 Qxd5 Nc3 Qa5
+B01|Scandinavian Defense: Modern Variation|e4 d5 exd5 Nf6
+B02|Alekhine Defense|e4 Nf6
+B04|Alekhine Defense: Modern Variation|e4 Nf6 e5 Nd5 d4 d6 Nf3
+B06|Modern Defense|e4 g6
+B07|Pirc Defense|e4 d6 d4 Nf6 Nc3
+B10|Caro-Kann Defense|e4 c6
+B12|Caro-Kann Defense: Advance Variation|e4 c6 d4 d5 e5
+B13|Caro-Kann Defense: Exchange Variation|e4 c6 d4 d5 exd5 cxd5
+B17|Caro-Kann Defense: Karpov Variation|e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7
+B18|Caro-Kann Defense: Classical Variation|e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5
+B20|Sicilian Defense|e4 c5
+B21|Sicilian Defense: Smith-Morra Gambit|e4 c5 d4 cxd4 c3
+B22|Sicilian Defense: Alapin Variation|e4 c5 c3
+B23|Sicilian Defense: Closed|e4 c5 Nc3
+B27|Sicilian Defense: Hyperaccelerated Dragon|e4 c5 Nf3 g6
+B30|Sicilian Defense: Old Sicilian|e4 c5 Nf3 Nc6
+B30|Sicilian Defense: Rossolimo Variation|e4 c5 Nf3 Nc6 Bb5
+B32|Sicilian Defense: Open|e4 c5 Nf3 Nc6 d4 cxd4 Nxd4
+B33|Sicilian Defense: Sveshnikov Variation|e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5
+B40|Sicilian Defense: French Variation|e4 c5 Nf3 e6
+B41|Sicilian Defense: Kan Variation|e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6
+B44|Sicilian Defense: Taimanov Variation|e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nc6
+B50|Sicilian Defense: Modern Variations|e4 c5 Nf3 d6
+B52|Sicilian Defense: Canal Attack|e4 c5 Nf3 d6 Bb5+
+B54|Sicilian Defense: Open|e4 c5 Nf3 d6 d4 cxd4 Nxd4
+B60|Sicilian Defense: Richter-Rauzer Variation|e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 Nc6 Bg5
+B70|Sicilian Defense: Dragon Variation|e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6
+B76|Sicilian Defense: Dragon Variation, Yugoslav Attack|e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 f3
+B80|Sicilian Defense: Scheveningen Variation|e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 e6
+B90|Sicilian Defense: Najdorf Variation|e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6
+B90|Sicilian Defense: Najdorf Variation, English Attack|e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3
+B97|Sicilian Defense: Najdorf Variation, Poisoned Pawn|e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bg5 e6 f4 Qb6
+C00|French Defense|e4 e6
+C01|French Defense: Exchange Variation|e4 e6 d4 d5 exd5 exd5
+C02|French Defense: Advance Variation|e4 e6 d4 d5 e5
+C03|French Defense: Tarrasch Variation|e4 e6 d4 d5 Nd2
+C10|French Defense: Rubinstein Variation|e4 e6 d4 d5 Nc3 dxe4
+C11|French Defense: Classical Variation|e4 e6 d4 d5 Nc3 Nf6
+C15|French Defense: Winawer Variation|e4 e6 d4 d5 Nc3 Bb4
+C18|French Defense: Winawer Variation, Advance Variation|e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3+ bxc3
+C20|King's Pawn Game|e4 e5
+C21|Danish Gambit|e4 e5 d4 exd4 c3
+C22|Center Game|e4 e5 d4 exd4 Qxd4
+C23|Bishop's Opening|e4 e5 Bc4
+C25|Vienna Game|e4 e5 Nc3
+C29|Vienna Game: Vienna Gambit|e4 e5 Nc3 Nf6 f4
+C30|King's Gambit|e4 e5 f4
+C30|King's Gambit Declined: Classical Variation|e4 e5 f4 Bc5
+C33|King's Gambit Accepted|e4 e5 f4 exf4
+C40|King's Knight Opening|e4 e5 Nf3
+C40|Latvian Gambit|e4 e5 Nf3 f5
+C41|Philidor Defense|e4 e5 Nf3 d6
+C42|Petrov's Defense|e4 e5 Nf3 Nf6
+C42|Petrov's Defense: Classical Attack|e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4 d5 Bd3
+C44|Scotch Game|e4 e5 Nf3 Nc6 d4
+C44|Scotch Gambit|e4 e5 Nf3 Nc6 d4 exd4 Bc4
+C44|Ponziani Opening|e4 e5 Nf3 Nc6 c3
+C45|Scotch Game: Main Line|e4 e5 Nf3 Nc6 d4 exd4 Nxd4
+C46|Three Knights Game|e4 e5 Nf3 Nc6 Nc3
+C47|Four Knights Game|e4 e5 Nf3 Nc6 Nc3 Nf6
+C48|Four Knights Game: Spanish Variation|e4 e5 Nf3 Nc6 Nc3 Nf6 Bb5
+C50|Italian Game|e4 e5 Nf3 Nc6 Bc4
+C50|Italian Game: Giuoco Piano|e4 e5 Nf3 Nc6 Bc4 Bc5
+C51|Evans Gambit|e4 e5 Nf3 Nc6 Bc4 Bc5 b4
+C53|Italian Game: Classical Variation|e4 e5 Nf3 Nc6 Bc4 Bc5 c3
+C54|Italian Game: Giuoco Piano, Main Line|e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d4 exd4 cxd4
+C55|Italian Game: Two Knights Defense|e4 e5 Nf3 Nc6 Bc4 Nf6
+C57|Italian Game: Two Knights Defense, Fried Liver Attack|e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 Nxf7
+C60|Ruy Lopez|e4 e5 Nf3 Nc6 Bb5
+C62|Ruy Lopez: Steinitz Defense|e4 e5 Nf3 Nc6 Bb5 d6
+C63|Ruy Lopez: Schliemann Defense|e4 e5 Nf3 Nc6 Bb5 f5
+C65|Ruy Lopez: Berlin Defense|e4 e5 Nf3 Nc6 Bb5 Nf6
+C67|Ruy Lopez: Berlin Defense, l'Hermet Variation|e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6 dxe5 Nf5 Qxd8+ Kxd8
+C68|Ruy Lopez: Exchange Variation|e4 e5 Nf3 Nc6 Bb5 a6 Bxc6
+C70|Ruy Lopez: Morphy Defense|e4 e5 Nf3 Nc6 Bb5 a6 Ba4
+C80|Ruy Lopez: Open Variation|e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Nxe4
+C84|Ruy Lopez: Closed Variation|e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7
+C89|Ruy Lopez: Marshall Attack|e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O c3 d5
+D00|Queen's Pawn Game|d4 d5
+D00|London System|d4 d5 Bf4
+D01|Richter-Veresov Attack|d4 d5 Nc3 Nf6 Bg5
+D02|Queen's Pawn Game: Zukertort Variation|d4 d5 Nf3
+D06|Queen's Gambit|d4 d5 c4
+D07|Queen's Gambit Declined: Chigorin Defense|d4 d5 c4 Nc6
+D08|Albin Countergambit|d4 d5 c4 e5
+D10|Slav Defense|d4 d5 c4 c6
+D15|Slav Defense: Three Knights Variation|d4 d5 c4 c6 Nf3 Nf6 Nc3
+D20|Queen's Gambit Accepted|d4 d5 c4 dxc4
+D30|Queen's Gambit Declined|d4 d5 c4 e6
+D35|Queen's Gambit Declined: Exchange Variation|d4 d5 c4 e6 Nc3 Nf6 cxd5
+D43|Semi-Slav Defense|d4 d5 c4 e6 Nc3 Nf6 Nf3 c6
+D50|Queen's Gambit Declined: Modern Variation|d4 d5 c4 e6 Nc3 Nf6 Bg5
+D63|Queen's Gambit Declined: Orthodox Defense|d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 Nbd7
+D70|Neo-Grünfeld Defense|d4 Nf6 c4 g6 f3 d5
+D80|Grünfeld Defense|d4 Nf6 c4 g6 Nc3 d5
+D85|Grünfeld Defense: Exchange Variation|d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3
+E00|Catalan Opening|d4 Nf6 c4 e6 g3
+E04|Catalan Opening: Open Defense|d4 Nf6 c4 e6 g3 d5 Bg2 dxc4
+E11|Bogo-Indian Defense|d4 Nf6 c4 e6 Nf3 Bb4+
+E12|Queen's Indian Defense|d4 Nf6 c4 e6 Nf3 b6
+E20|Nimzo-Indian Defense|d4 Nf6 c4 e6 Nc3 Bb4
+E32|Nimzo-Indian Defense: Classical Variation|d4 Nf6 c4 e6 Nc3 Bb4 Qc2
+E40|Nimzo-Indian Defense: Rubinstein System|d4 Nf6 c4 e6 Nc3 Bb4 e3
+E60|King's Indian Defense|d4 Nf6 c4 g6
+E61|King's Indian Defense: Normal Variation|d4 Nf6 c4 g6 Nc3 Bg7
+E70|King's Indian Defense: Normal Variation, Classical Setup|d4 Nf6 c4 g6 Nc3 Bg7 e4 d6
+E73|King's Indian Defense: Averbakh Variation|d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Be2 O-O Bg5
+E80|King's Indian Defense: Sämisch Variation|d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f3
+E91|King's Indian Defense: Classical Variation|d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2
+`;
+
+export interface OpeningIndex {
+  names: Map<string, { eco: string; name: string; ply: number }>;
+  book: Set<string>;
+  next: Map<string, Set<string>>;
+  size: number;
+}
+
+export function posKey(fen: string): string {
+  return fen.split(' ').slice(0, 3).join(' ');
+}
+
+let cachedOpenings: OpeningIndex | null = null;
+export function getOpeningIndex(): OpeningIndex {
+  if (cachedOpenings) return cachedOpenings;
+  const entries = RAW_OPENINGS.split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => {
+      const [eco, name, moves] = l.split('|');
+      return { eco, name, moves: moves.split(/\s+/).filter(Boolean) };
+    });
+  const names: OpeningIndex['names'] = new Map();
+  const book = new Set<string>();
+  const next = new Map<string, Set<string>>();
+  let size = 0;
+  for (const e of entries) {
+    const c = new Chess();
+    let ok = true;
+    let ply = 0;
+    for (const san of e.moves) {
+      const before = posKey(c.fen());
+      try { c.move(san); } catch { ok = false; break; }
+      ply++;
+      book.add(posKey(c.fen()));
+      if (!next.has(before)) next.set(before, new Set());
+      next.get(before)!.add(san);
+    }
+    if (!ok) continue;
+    size++;
+    const key = posKey(c.fen());
+    if (!names.has(key)) names.set(key, { eco: e.eco, name: e.name, ply });
+  }
+  cachedOpenings = { names, book, next, size };
+  return cachedOpenings;
+}
+
+/* ==========================================================================
+   5. PGN PARSING & EXPORT (from src/lib/pgn.ts)
+   ========================================================================== */
+export function uid(): string {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+export function splitGames(text: string): string[] {
+  const t = text.replace(/\r\n?/g, '\n').replace(/^\uFEFF/, '').trim();
+  if (!t) return [];
+  const starts: number[] = [];
+  const re = /^\[Event\s/gm;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(t))) starts.push(m.index);
+  if (starts.length <= 1) return [t];
+  const out: string[] = [];
+  for (let i = 0; i < starts.length; i++) {
+    const chunk = t.slice(starts[i], i + 1 < starts.length ? starts[i + 1] : undefined).trim();
+    if (chunk) out.push(chunk);
+  }
+  return out;
+}
+
+export function parseGame(text: string): ParsedGame {
+  const chess = new Chess();
+  try {
+    chess.loadPgn(text.trim());
+  } catch (e) {
+    throw new Error(`Could not read this PGN: ${(e as Error).message}`);
+  }
+  const hist = chess.history({ verbose: true });
+  if (!hist.length) throw new Error('This PGN has no moves.');
+  const raw = chess.header() as Record<string, string | null>;
+  const headers: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw)) if (v !== null && v !== undefined) headers[k] = String(v);
+
+  const moves: MoveRec[] = hist.map((m, i) => ({
+    ply: i + 1,
+    color: m.color,
+    san: m.san,
+    uci: m.from + m.to + (m.promotion ?? ''),
+    from: m.from,
+    to: m.to,
+    fenBefore: m.before,
+    fenAfter: m.after,
+    piece: m.piece,
+    captured: m.captured,
+    promotion: m.promotion,
+  }));
+  return { id: uid(), headers, pgn: text.trim(), startFen: moves[0].fenBefore, moves };
+}
+
+export function gameTitle(h: Record<string, string>): string {
+  const w = h.White && h.White !== '?' ? h.White : 'White';
+  const b = h.Black && h.Black !== '?' ? h.Black : 'Black';
+  return `${w} vs ${b}`;
+}
+
+export function prettyDate(h: Record<string, string>): string {
+  const d = h.UTCDate || h.Date || '';
+  return d.includes('?') ? d.replace(/\.\?\?/g, '').replace(/\?\?\.?/g, '') : d.replace(/\./g, '-');
+}
+
+export function prettyTimeControl(h: Record<string, string>): string {
+  const tc = h.TimeControl;
+  if (!tc || tc === '-' || tc === '?') return '';
+  const m = tc.match(/^(\d+)(?:\+(\d+))?$/);
+  if (!m) return tc;
+  const base = parseInt(m[1], 10);
+  const inc = m[2] ? `+${m[2]}` : '';
+  return base % 60 === 0 ? `${base / 60}${inc}` : `${base}s${inc}`;
+}
+
+const SUFFIX: Record<string, string> = { brilliant: '!!', great: '!', inaccuracy: '?!', mistake: '?', blunder: '??' };
+const LABEL: Record<string, string> = {
+  brilliant: 'Brilliant',
+  great: 'Great move',
+  best: 'Best',
+  excellent: 'Excellent',
+  good: 'Good',
+  book: 'Book',
+  inaccuracy: 'Inaccuracy',
+  mistake: 'Mistake',
+  blunder: 'Blunder',
+};
+
+function evalTag(r: MoveReview): string {
+  const s = r.evalAfter;
+  if (s.mate !== undefined && s.mate !== 0) return `#${s.mate}`;
+  if (s.mate === 0) return (s.cp ?? 0) > 0 ? '#1' : '#-1';
+  return ((s.cp ?? 0) / 100).toFixed(2);
+}
+
+function wrapText(text: string, width = 80): string {
+  const words = text.split(/\s+/);
+  const lines: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    if ((cur + ' ' + w).trim().length > width) {
+      lines.push(cur);
+      cur = w;
+    } else cur = (cur + ' ' + w).trim();
+  }
+  if (cur) lines.push(cur);
+  return lines.join('\n');
+}
+
+export function exportPgn(game: ParsedGame, reviews?: MoveReview[] | null): string {
+  const h = game.headers;
+  const order = ['Event', 'Site', 'Date', 'Round', 'White', 'Black', 'Result'];
+  const lines: string[] = [];
+  for (const k of order) lines.push(`[${k} "${(h[k] ?? '?').replace(/"/g, "'")}"]`);
+  for (const [k, v] of Object.entries(h)) if (!order.includes(k)) lines.push(`[${k} "${v.replace(/"/g, "'")}"]`);
+  if (reviews && !h.Annotator) lines.push('[Annotator "Fianchetto (Stockfish)"]');
+  if (!h.FEN && game.startFen !== new Chess().fen()) {
+    lines.push(`[SetUp "1"]`, `[FEN "${game.startFen}"]`);
+  }
+
+  const tokens: string[] = [];
+  let needNumber = true;
+  const startNum = parseInt(game.startFen.split(' ')[5] ?? '1', 10) || 1;
+  game.moves.forEach((m, i) => {
+    const num = startNum + Math.floor((i + (game.moves[0].color === 'b' ? 1 : 0)) / 2);
+    if (m.color === 'w') tokens.push(`${num}.`);
+    else if (needNumber || i === 0) tokens.push(`${num}...`);
+    const r = reviews?.[i];
+    tokens.push(m.san + (r ? (SUFFIX[r.cls] ?? '') : ''));
+    needNumber = false;
+    if (r) {
+      const text = `${LABEL[r.cls]}. ${r.explanation}`.replace(/[{}]/g, '');
+      tokens.push(`{[%eval ${evalTag(r)}] ${text}}`);
+      needNumber = true;
+    }
+  });
+  tokens.push(h.Result && h.Result !== '?' ? h.Result : '*');
+  return `${lines.join('\n')}\n\n${wrapText(tokens.join(' '))}\n`;
+}
+
+export function download(filename: string, text: string) {
+  const blob = new Blob([text], { type: 'application/x-chess-pgn;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename.replace(/[^\w.\- ]+/g, '_');
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export const SAMPLE_PGN = `[Event "Paris Opera House"]
+[Site "Paris FRA"]
+[Date "1858.??.??"]
+[Round "?"]
+[White "Paul Morphy"]
+[Black "Duke Karl / Count Isouard"]
+[Result "1-0"]
+
+1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7
+8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7
+14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0
+`;
+
+/* ==========================================================================
+   6. STOCKFISH WASM ENGINE + BUILT-IN FALLBACK (adapted from src/lib/engine.ts)
+   ========================================================================== */
+export interface AnalyzeOptions {
+  depth?: number;
+  movetime?: number;
+  multipv?: number;
+  owner?: string;
+  onInfo?: (lines: EngineLine[]) => void;
+}
+
+function parseInfo(line: string, whiteToMove: boolean): EngineLine | null {
+  if (line.includes('lowerbound') || line.includes('upperbound')) return null;
+  const t = line.split(/\s+/);
+  const si = t.indexOf('score');
+  const pi = t.indexOf('pv');
+  if (si < 0 || pi < 0) return null;
+  const di = t.indexOf('depth');
+  const mi = t.indexOf('multipv');
+  const depth = di >= 0 ? parseInt(t[di + 1], 10) || 0 : 0;
+  const multipv = mi >= 0 ? parseInt(t[mi + 1], 10) || 1 : 1;
+  const kind = t[si + 1];
+  const val = parseInt(t[si + 2], 10);
+  if (Number.isNaN(val)) return null;
+  const sign = whiteToMove ? 1 : -1;
+  const score: Score = kind === 'mate' ? { mate: val * sign } : { cp: val * sign };
+  return { multipv, depth, score, pv: t.slice(pi + 1) };
+}
+
+/* Built-in lightweight alpha-beta engine if Stockfish WASM worker cannot be fetched */
+const PST: Record<string, number[]> = {
+  p: [0,0,0,0,0,0,0,0, 50,50,50,50,50,50,50,50, 10,10,20,30,30,20,10,10, 5,5,10,25,25,10,5,5, 0,0,0,20,20,0,0,0, 5,-5,-10,0,0,-10,-5,5, 5,10,10,-20,-20,10,10,5, 0,0,0,0,0,0,0,0],
+  n: [-50,-40,-30,-30,-30,-30,-40,-50, -40,-20,0,0,0,0,-20,-40, -30,0,10,15,15,10,0,-30, -30,5,15,20,20,15,5,-30, -30,0,15,20,20,15,0,-30, -30,5,10,15,15,10,5,-30, -40,-20,0,5,5,0,-20,-40, -50,-40,-30,-30,-30,-30,-40,-50],
+  b: [-20,-10,-10,-10,-10,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,10,10,5,0,-10, -10,5,5,10,10,5,5,-10, -10,0,10,10,10,10,0,-10, -10,10,10,10,10,10,10,-10, -10,5,0,0,0,0,5,-10, -20,-10,-10,-10,-10,-10,-10,-20],
+  r: [0,0,0,0,0,0,0,0, 5,10,10,10,10,10,10,5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, 0,0,0,5,5,0,0,0],
+  q: [-20,-10,-10,-5,-5,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,5,5,5,0,-10, -5,0,5,5,5,5,0,-5, 0,0,5,5,5,5,0,-5, -10,5,5,5,5,5,0,-10, -10,0,5,0,0,0,0,-10, -20,-10,-10,-5,-5,-10,-10,-20],
+  k: [-30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -20,-30,-30,-40,-40,-30,-30,-20, -10,-20,-20,-20,-20,-20,-20,-10, 20,20,0,0,0,0,20,20, 20,30,10,0,0,10,30,20]
+};
+const PVAL: Record<string, number> = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+
+function staticEvalWhite(c: Chess): number {
+  if (c.isCheckmate()) return c.turn() === 'w' ? -19900 : 19900;
+  if (c.isDraw()) return 0;
+  const b = c.board();
+  let score = 0;
+  for (let r = 0; r < 8; r++) {
+    for (let f = 0; f < 8; f++) {
+      const p = b[r][f];
+      if (!p) continue;
+      const idx = p.color === 'w' ? r * 8 + f : (7 - r) * 8 + f;
+      const v = PVAL[p.type] + (PST[p.type]?.[idx] ?? 0);
+      score += p.color === 'w' ? v : -v;
+    }
+  }
+  return score;
+}
+
+function fallbackSearch(fen: string, multipv: number): PositionEval {
+  const root = new Chess(fen);
+  const whiteToMove = root.turn() === 'w';
+  const moves = root.moves({ verbose: true });
+  if (!moves.length) {
+    if (root.isCheckmate()) return { lines: [{ multipv: 1, depth: 0, score: { mate: 0, cp: whiteToMove ? -2000 : 2000 }, pv: [] }], depth: 0, terminal: true };
+    return { lines: [{ multipv: 1, depth: 0, score: { cp: 0 }, pv: [] }], depth: 0, terminal: true };
+  }
+  const alphaBeta = (c: Chess, depth: number, alpha: number, beta: number, maximizing: boolean): { score: number; pv: string[] } => {
+    if (depth === 0 || c.isGameOver()) return { score: staticEvalWhite(c), pv: [] };
+    const ms = c.moves({ verbose: true });
+    ms.sort((a, b) => (b.captured ? 10 : 0) - (a.captured ? 10 : 0));
+    let bestPv: string[] = [];
+    if (maximizing) {
+      let maxEval = -Infinity;
+      for (const m of ms) {
+        c.move(m);
+        const res = alphaBeta(c, depth - 1, alpha, beta, false);
+        c.undo();
+        if (res.score > maxEval) {
+          maxEval = res.score;
+          bestPv = [m.from + m.to + (m.promotion ?? ''), ...res.pv];
+        }
+        alpha = Math.max(alpha, res.score);
+        if (beta <= alpha) break;
+      }
+      return { score: maxEval, pv: bestPv };
+    } else {
+      let minEval = Infinity;
+      for (const m of ms) {
+        c.move(m);
+        const res = alphaBeta(c, depth - 1, alpha, beta, true);
+        c.undo();
+        if (res.score < minEval) {
+          minEval = res.score;
+          bestPv = [m.from + m.to + (m.promotion ?? ''), ...res.pv];
+        }
+        beta = Math.min(beta, res.score);
+        if (beta <= alpha) break;
+      }
+      return { score: minEval, pv: bestPv };
+    }
+  };
+
+  const scored: EngineLine[] = [];
+  for (const m of moves) {
+    root.move(m);
+    const res = alphaBeta(root, 2, -Infinity, Infinity, !whiteToMove);
+    root.undo();
+    const uci = m.from + m.to + (m.promotion ?? '');
+    scored.push({ multipv: 1, depth: 3, score: { cp: res.score }, pv: [uci, ...res.pv] });
+  }
+  scored.sort((a, b) => (whiteToMove ? (b.score.cp ?? 0) - (a.score.cp ?? 0) : (a.score.cp ?? 0) - (b.score.cp ?? 0)));
+  const top = scored.slice(0, multipv).map((l, idx) => ({ ...l, multipv: idx + 1 }));
+  return { lines: top, depth: 3 };
+}
+
+export class Engine {
+  private worker: Worker | null = null;
+  private handlers = new Set<(line: string) => void>();
+  private chain: Promise<unknown> = Promise.resolve();
+  private cancelCurrent: (() => void) | null = null;
+  private currentOwner: string | undefined;
+  private multipvSet = 1;
+  private error: Error | null = null;
+  private useFallback = false;
+  readonly ready: Promise<void>;
+
+  constructor() {
+    this.ready = this.init();
+    this.ready.catch(() => undefined);
+  }
+
+  private send(cmd: string) {
+    this.worker?.postMessage(cmd);
+  }
+
+  private waitFor(pred: (l: string) => boolean, timeoutMs = 15000): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.handlers.delete(h);
+        reject(new Error('Timed out waiting for Stockfish'));
+      }, timeoutMs);
+      const h = (l: string) => {
+        if (l === '__error__') {
+          clearTimeout(timer);
+          this.handlers.delete(h);
+          reject(this.error ?? new Error('Stockfish failed'));
+        } else if (pred(l)) {
+          clearTimeout(timer);
+          this.handlers.delete(h);
+          resolve(l);
+        }
+      };
+      this.handlers.add(h);
+    });
+  }
+
+  private async sync() {
+    const p = this.waitFor((l) => l === 'readyok');
+    this.send('isready');
+    await p;
+  }
+
+  private async init() {
+    try {
+      // Load Stockfish WASM single-threaded worker via Blob shim from jsDelivr
+      const sfUrl = 'https://cdn.jsdelivr.net/npm/stockfish@16.0.0/src/stockfish-nnue-16-single.js';
+      const shim = `importScripts('${sfUrl}');`;
+      const blobUrl = URL.createObjectURL(new Blob([shim], { type: 'application/javascript' }));
+      this.worker = new Worker(blobUrl);
+      this.worker.onmessage = (e: MessageEvent) => {
+        const text = typeof e.data === 'string' ? e.data : String(e.data);
+        for (const raw of text.split('\n')) {
+          const l = raw.trim();
+          if (l) this.handlers.forEach((h) => h(l));
+        }
+      };
+      this.worker.onerror = (ev: ErrorEvent) => {
+        this.error = new Error(ev.message || 'Stockfish failed to load');
+        this.handlers.forEach((h) => h('__error__'));
+      };
+      const ok = this.waitFor((l) => l === 'uciok', 15000);
+      this.send('uci');
+      await ok;
+      this.send('setoption name Threads value 1');
+      this.send('setoption name Hash value 32');
+      this.send('setoption name MultiPV value 1');
+      await this.sync();
+    } catch {
+      this.worker?.terminate();
+      this.worker = null;
+      this.useFallback = true;
+    }
+  }
+
+  newGame(): Promise<void> {
+    this.cancelCurrent?.();
+    const p = this.chain.then(async () => {
+      await this.ready;
+      if (this.useFallback) return;
+      this.send('ucinewgame');
+      await this.sync();
+    });
+    this.chain = p.catch(() => null);
+    return p;
+  }
+
+  stop(owner?: string) {
+    if (owner && this.currentOwner !== owner) return;
+    this.cancelCurrent?.();
+  }
+
+  analyze(fen: string, opts: AnalyzeOptions = {}): Promise<PositionEval | null> {
+    this.cancelCurrent?.();
+    let cancelled = false;
+    this.cancelCurrent = () => {
+      cancelled = true;
+      if (!this.useFallback) this.send('stop');
+    };
+    this.currentOwner = opts.owner;
+
+    const run = async (): Promise<PositionEval | null> => {
+      await this.ready;
+      if (cancelled) return null;
+      const mpv = Math.max(1, opts.multipv ?? 1);
+
+      if (this.useFallback) {
+        await new Promise((r) => setTimeout(r, 15));
+        if (cancelled) return null;
+        const res = fallbackSearch(fen, mpv);
+        opts.onInfo?.(res.lines);
+        return res;
+      }
+
+      if (mpv !== this.multipvSet) {
+        this.send(`setoption name MultiPV value ${mpv}`);
+        this.multipvSet = mpv;
+      }
+      this.send(`position fen ${fen}`);
+      await this.sync();
+      if (cancelled) return null;
+
+      const whiteToMove = fen.split(' ')[1] === 'w';
+      const best = new Map<number, EngineLine>();
+      const sorted = () => [...best.values()].sort((a, b) => a.multipv - b.multipv);
+
+      const result = new Promise<PositionEval | null>((resolve, reject) => {
+        const h = (l: string) => {
+          if (l === '__error__') {
+            this.handlers.delete(h);
+            reject(this.error ?? new Error('Stockfish failed'));
+          } else if (l.startsWith('info ')) {
+            const line = parseInfo(l, whiteToMove);
+            if (line) {
+              best.set(line.multipv, line);
+              if (!cancelled) opts.onInfo?.(sorted());
+            }
+          } else if (l.startsWith('bestmove')) {
+            this.handlers.delete(h);
+            const lines = sorted();
+            resolve(cancelled ? null : { lines, depth: lines[0]?.depth ?? 0 });
+          }
+        };
+        this.handlers.add(h);
+      });
+
+      let go = 'go';
+      if (opts.depth) go += ` depth ${opts.depth}`;
+      if (opts.movetime) go += ` movetime ${opts.movetime}`;
+      if (!opts.depth && !opts.movetime) go += ' depth 14';
+      this.send(go);
+      return result;
+    };
+
+    const p = this.chain.then(run);
+    this.chain = p.catch(() => null);
+    return p;
+  }
+
+  terminate() {
+    this.cancelCurrent?.();
+    this.worker?.terminate();
+  }
+}
+
+/* ==========================================================================
+   7. BATCH ANALYSIS & REVIEW ENGINE (from src/lib/analysis.ts & src/lib/review.ts)
+   ========================================================================== */
+export function terminalEval(fen: string): PositionEval | null {
+  const c = new Chess(fen);
+  if (c.isCheckmate()) {
+    const cp = c.turn() === 'w' ? -2000 : 2000;
+    return { lines: [{ multipv: 1, depth: 0, score: { mate: 0, cp }, pv: [] }], depth: 0, terminal: true };
+  }
+  if (c.isStalemate() || c.isInsufficientMaterial() || c.isDrawByFiftyMoves()) {
+    return { lines: [{ multipv: 1, depth: 0, score: { cp: 0 }, pv: [] }], depth: 0, terminal: true };
+  }
+  return null;
+}
+
+export interface AbortFlag {
+  aborted: boolean;
+}
+
+export async function analyzeGame(
+  game: ParsedGame,
+  engine: Engine,
+  settings: AnalysisSettings,
+  onProgress: (done: number, total: number) => void,
+  abort: AbortFlag,
+): Promise<StoredAnalysis | null> {
+  const fens = [game.startFen, ...game.moves.map((m) => m.fenAfter)];
+  const positions: PositionEval[] = [];
+  await engine.newGame();
+  for (let i = 0; i < fens.length; i++) {
+    if (abort.aborted) return null;
+    let pos = terminalEval(fens[i]);
+    if (!pos) {
+      pos = await engine.analyze(fens[i], {
+        depth: settings.depth,
+        movetime: settings.movetime || undefined,
+        multipv: 2,
+        owner: 'batch',
+      });
+    }
+    if (!pos || abort.aborted) return null;
+    positions.push(pos);
+    onProgress(i + 1, fens.length);
+  }
+  return { settings, positions, createdAt: Date.now() };
+}
+
+const VAL: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+const PIECE_NAME: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+
+export function materialDiff(fen: string, color: Color): number {
+  let w = 0;
+  let b = 0;
+  for (const ch of fen.split(' ')[0]) {
+    const v = VAL[ch.toLowerCase()];
+    if (v === undefined) continue;
+    if (ch === ch.toUpperCase()) w += v;
+    else b += v;
+  }
+  return color === 'w' ? w - b : b - w;
+}
+
+export function uciToSan(fen: string, uci: string): string {
+  try {
+    const c = new Chess(fen);
+    const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.length > 4 ? uci[4] : undefined });
+    return m.san;
+  } catch {
+    return uci;
+  }
+}
+
+interface Sim {
+  fen: string;
+  sans: string[];
+  reply?: { piece: string; square: string; san: string };
+}
+
+function simulate(fen: string, pv: string[], maxPlies = 8): Sim {
+  const c = new Chess(fen);
+  const sans: string[] = [];
+  let reply: Sim['reply'];
+  for (let i = 0; i < pv.length && i < maxPlies; i++) {
+    const u = pv[i];
+    let m;
+    try {
+      m = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u.length > 4 ? u[4] : undefined });
+    } catch {
+      break;
+    }
+    sans.push(m.san);
+    if (i === 1 && m.captured) reply = { piece: m.captured, square: m.to, san: m.san };
+    if (sans.length >= 2 && !m.captured) break;
+  }
+  return { fen: c.fen(), sans, reply };
+}
+
+interface ExplainCtx {
+  cls: Cls;
+  move: MoveRec;
+  bestSan: string;
+  playedIsBest: boolean;
+  evalBeforeStr: string;
+  evalAfterStr: string;
+  loss: number;
+  moverMateBefore: number | null;
+  moverMateAfter: number | null;
+  oppMateAfter: number | null;
+  materialLost: number;
+  hung?: { piece: string; square: string; san: string };
+  missedGain: number;
+  bestIsCapture: boolean;
+  bestCapturedPiece?: string;
+  secondEvalStr?: string;
+  openingName?: string;
+  inCheck: boolean;
+}
+
+function explain(x: ExplainCtx): { text: string; tags: string[] } {
+  const tags: string[] = [];
+  const m = x.move.san;
+  const swing = `${x.evalBeforeStr} → ${x.evalAfterStr}`;
+
+  switch (x.cls) {
+    case 'book':
+      return { text: `${m} is a standard opening move${x.openingName ? ` (${x.openingName})` : ''}.`, tags };
+    case 'brilliant':
+      return {
+        text: `${m} sacrifices material (about ${x.materialLost} point${x.materialLost === 1 ? '' : 's'}), but the engine confirms you keep a strong position (${x.evalAfterStr}). A sacrifice that works is rare and hard to find.`,
+        tags: ['sacrifice'],
+      };
+    case 'great':
+      return {
+        text: `${m} is the key move here. Alternatives are noticeably worse${x.secondEvalStr ? ` (the next-best option would only give ${x.secondEvalStr})` : ''}, so finding it matters.`,
+        tags: ['only move'],
+      };
+    case 'best': {
+      let t = `${m} is the engine's top choice.`;
+      if (x.moverMateAfter !== null && x.moverMateAfter > 0) t += ` It keeps a forced checkmate in ${x.moverMateAfter}.`;
+      return { text: t, tags };
+    }
+    case 'excellent':
+      return { text: `${m} is an excellent move, nearly as strong as the engine's favorite ${x.bestSan} (${x.evalBeforeStr}).`, tags };
+    case 'good':
+      return { text: `${m} is a reasonable move, but ${x.bestSan} was a little more accurate (${x.evalBeforeStr} vs ${x.evalAfterStr}).`, tags };
+    default:
+      break;
+  }
+
+  const parts: string[] = [];
+  const word = x.cls === 'inaccuracy' ? 'an inaccuracy' : x.cls === 'mistake' ? 'a mistake' : 'a blunder';
+  parts.push(`${m} is ${word}: the evaluation drops ${swing}.`);
+
+  if (x.moverMateBefore !== null && x.moverMateBefore > 0 && (x.moverMateAfter === null || x.moverMateAfter <= 0)) {
+    parts.push(`You missed a forced checkmate in ${x.moverMateBefore} with ${x.bestSan}.`);
+    tags.push('missed mate');
+  } else if (x.oppMateAfter !== null && x.oppMateAfter > 0) {
+    parts.push(`This allows your opponent to force checkmate in ${x.oppMateAfter}.`);
+    tags.push('allows mate');
+  }
+
+  if (x.hung && x.materialLost >= 2) {
+    const where = x.hung.square === x.move.to ? `the ${PIECE_NAME[x.move.piece] ?? 'piece'} you just moved to ${x.hung.square}` : `your ${PIECE_NAME[x.hung.piece] ?? 'piece'} on ${x.hung.square}`;
+    parts.push(`It leaves material hanging: ${x.hung.san} wins ${where} (net loss about ${x.materialLost} points).`);
+    tags.push('hanging piece');
+  } else if (x.materialLost >= 2) {
+    parts.push(`The engine's line costs you about ${x.materialLost} points of material.`);
+    tags.push('loses material');
+  }
+
+  if (x.missedGain >= 2 && !tags.includes('missed mate')) {
+    const how = x.bestIsCapture && x.bestCapturedPiece ? ` by capturing the ${PIECE_NAME[x.bestCapturedPiece] ?? 'piece'}` : '';
+    parts.push(`You missed a tactic: ${x.bestSan} wins about ${x.missedGain} points of material${how}.`);
+    tags.push('missed tactic');
+  }
+
+  if (!tags.length) {
+    tags.push('positional');
+    parts.push(`No material is lost right away, but ${x.bestSan} keeps a much better position${x.inCheck ? '' : ' (better piece activity, king safety or pawn structure)'}.`);
+  } else if (x.bestSan && !tags.includes('missed mate') && !tags.includes('missed tactic')) {
+    parts.push(`${x.bestSan} was the better move.`);
+  }
+  return { text: parts.join(' '), tags };
+}
+
+function emptyCounts(): Record<Cls, number> {
+  return Object.fromEntries(CLS_ORDER.map((c) => [c, 0])) as Record<Cls, number>;
+}
+
+export interface ReviewResult {
+  reviews: MoveReview[];
+  summary: Summary;
+}
+
+export function buildReview(moves: MoveRec[], positions: PositionEval[], t: Thresholds): ReviewResult {
+  const idx = getOpeningIndex();
+  const reviews: MoveReview[] = [];
+  const accs: number[] = [];
+  const colors: Color[] = [];
+  const cpLosses: Record<Color, number[]> = { w: [], b: [] };
+  const counts: Record<Color, Record<Cls, number>> = { w: emptyCounts(), b: emptyCounts() };
+
+  let inBook = true;
+  let bookMoves = 0;
+  let bookExit: number | null = null;
+  let opening: Summary['opening'] = null;
+
+  for (let i = 0; i < moves.length; i++) {
+    const mv = moves[i];
+    const color = mv.color;
+    const p0 = positions[i];
+    const p1 = positions[i + 1];
+    const best = p0.lines[0];
+    const second = p0.lines[1];
+    const after = p1.lines[0];
+
+    const bestUci = best?.pv[0] ?? '';
+    const playedIsBest = bestUci !== '' && bestUci === mv.uci;
+    const evalBefore = best.score;
+    const evalAfter = after.score;
+    const winBefore = moverWin(evalBefore, color);
+    const winAfter = moverWin(evalAfter, color);
+    const winSecond = second ? moverWin(second.score, color) : null;
+
+    const key = posKey(mv.fenAfter);
+    const inBookNow = inBook && idx.book.has(key);
+    if (inBookNow) bookMoves++;
+    else if (inBook) {
+      inBook = false;
+      bookExit = i;
+    }
+    const named = idx.names.get(key);
+    if (named && inBookNow) opening = { eco: named.eco, name: named.name, ply: i + 1 };
+
+    const lossAlready = playedIsBest ? 0 : Math.max(0, winBefore - winAfter);
+    let materialLost = 0;
+    let hung: ExplainCtx['hung'];
+    const needSim = lossAlready <= t.brilliantMaxLoss || lossAlready > t.goodMax;
+    if (needSim && after.pv.length) {
+      const sim = simulate(mv.fenBefore, [mv.uci, ...after.pv]);
+      materialLost = Math.max(0, materialDiff(mv.fenBefore, color) - materialDiff(sim.fen, color));
+      hung = sim.reply;
+    }
+
+    const { cls, loss } = classifyMove(
+      { isBook: inBookNow, playedIsBest, winBefore, winAfter, winSecond, sacrifice: materialLost },
+      t,
+    );
+
+    let missedGain = 0;
+    let bestIsCapture = false;
+    let bestCapturedPiece: string | undefined;
+    const bestSan = bestUci ? uciToSan(mv.fenBefore, bestUci) : '';
+    if (!playedIsBest && best.pv.length && loss > t.goodMax) {
+      const bsim = simulate(mv.fenBefore, best.pv);
+      missedGain = Math.max(0, materialDiff(bsim.fen, color) - materialDiff(mv.fenBefore, color));
+      try {
+        const c = new Chess(mv.fenBefore);
+        const bm = c.move({ from: bestUci.slice(0, 2), to: bestUci.slice(2, 4), promotion: bestUci.length > 4 ? bestUci[4] : undefined });
+        bestIsCapture = !!bm.captured;
+        bestCapturedPiece = bm.captured;
+      } catch {}
+    }
+
+    const mateFor = (s: { mate?: number }, who: Color): number | null =>
+      s.mate === undefined || s.mate === 0 ? null : (s.mate > 0 ? 'w' : 'b') === who ? Math.abs(s.mate) : null;
+    const opp: Color = color === 'w' ? 'b' : 'w';
+
+    let inCheck = false;
+    try { inCheck = new Chess(mv.fenBefore).isCheck(); } catch {}
+
+    const ex = explain({
+      cls,
+      move: mv,
+      bestSan,
+      playedIsBest,
+      evalBeforeStr: formatScore(evalBefore),
+      evalAfterStr: formatScore(evalAfter),
+      loss,
+      moverMateBefore: mateFor(evalBefore, color),
+      moverMateAfter: mateFor(evalAfter, color),
+      oppMateAfter: mateFor(evalAfter, opp),
+      materialLost,
+      hung,
+      missedGain,
+      bestIsCapture,
+      bestCapturedPiece,
+      secondEvalStr: second ? formatScore(second.score) : undefined,
+      openingName: named?.name,
+      inCheck,
+    });
+
+    const accuracy = moveAccuracy(loss);
+    const cpBefore = clampCp(color === 'w' ? scoreToCp(evalBefore) : -scoreToCp(evalBefore));
+    const cpAfter = clampCp(color === 'w' ? scoreToCp(evalAfter) : -scoreToCp(evalAfter));
+    const cpLoss = playedIsBest ? 0 : Math.max(0, cpBefore - cpAfter);
+
+    reviews.push({
+      cls,
+      evalBefore,
+      evalAfter,
+      winBefore,
+      winAfter,
+      loss,
+      cpLoss,
+      accuracy,
+      bestUci,
+      bestSan,
+      explanation: ex.text,
+      tags: ex.tags,
+      openingName: named?.name,
+    });
+    accs.push(accuracy);
+    colors.push(color);
+    cpLosses[color].push(cpLoss);
+    counts[color][cls]++;
+  }
+
+  const whiteWin = positions.map((p) => winPercent(scoreToCp(p.lines[0]?.score ?? { cp: 0 })));
+  const side = (c: Color): SideStats => {
+    const n = cpLosses[c].length;
+    const acpl = n ? cpLosses[c].reduce((a, b) => a + b, 0) / n : null;
+    return {
+      accuracy: gameAccuracy(whiteWin, accs, colors, c),
+      acpl,
+      performance: acpl === null ? null : estimatePerformance(acpl),
+      moves: n,
+      counts: counts[c],
+    };
+  };
+
+  let theory: Summary['theory'] = null;
+  if (bookExit !== null) {
+    const mv = moves[bookExit];
+    const alts = [...(idx.next.get(posKey(mv.fenBefore)) ?? [])].filter((s) => s !== mv.san);
+    if (alts.length) theory = { played: mv.san, alternatives: alts };
+  }
+
+  return {
+    reviews,
+    summary: { white: side('w'), black: side('b'), opening, bookMoves, bookExit, theory },
+  };
+}
+
+/* ==========================================================================
+   8. UI COMPONENTS (from src/components/EvalBar.tsx, Board.tsx, panels.tsx)
+   ========================================================================== */
+export function EvalBar({ score, flipped }: { score?: Score; flipped: boolean }) {
+  const white = score ? winPercent(scoreToCp(score)) : 50;
+  const label = score ? formatScore(score) : '';
+  const whiteAhead = (score ? scoreToCp(score) : 0) >= 0;
+  return (
+    <div className={`evalbar ${flipped ? 'flipped' : ''}`} title={label ? `Evaluation: ${label}` : 'Evaluation'}>
+      <div className="evalbar-white" style={{ height: `${white}%` }} />
+      <span className={`evalbar-label ${whiteAhead !== flipped ? 'bottom' : 'top'} ${whiteAhead ? 'on-white' : 'on-black'}`}>
+        {label.replace('+', '')}
+      </span>
+    </div>
+  );
+}
+
+export interface BoardProps {
+  fen: string;
+  orientation: 'white' | 'black';
+  turn: 'white' | 'black';
+  lastMove?: [string, string];
+  check: boolean;
+  dests: Map<string, string[]>;
+  onMove: (from: string, to: string) => void;
+  arrow?: { from: string; to: string } | null;
+  resetToken: number;
+  badge?: { square: string; color: string; glyph: string } | null;
+}
+
+function squareBox(square: string, orientation: 'white' | 'black') {
+  const f = square.charCodeAt(0) - 97;
+  const r = parseInt(square[1], 10) - 1;
+  const col = orientation === 'white' ? f : 7 - f;
+  const row = orientation === 'white' ? 7 - r : r;
+  return { left: `${col * 12.5}%`, top: `${row * 12.5}%` };
+}
+
+export function Board(p: BoardProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const api = useRef<any>(null);
+  const onMoveRef = useRef(p.onMove);
+  onMoveRef.current = p.onMove;
+
+  useEffect(() => {
+    if (!host.current) return;
+    const a = Chessground(host.current, {
+      coordinates: true,
+      animation: { enabled: true, duration: 180 },
+      highlight: { lastMove: true, check: true },
+      draggable: { showGhost: true },
+      selectable: { enabled: true },
+      premovable: { enabled: false },
+      movable: {
+        free: false,
+        color: 'both',
+        showDests: true,
+        events: { after: (o: any, d: any) => onMoveRef.current(o, d) },
+      },
+      drawable: { enabled: true, visible: true },
+    });
+    api.current = a;
+    return () => {
+      a.destroy();
+      api.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const a = api.current;
+    if (!a) return;
+    a.set({
+      fen: p.fen,
+      orientation: p.orientation,
+      turnColor: p.turn,
+      check: p.check,
+      lastMove: p.lastMove ? [p.lastMove[0], p.lastMove[1]] : undefined,
+      movable: { color: 'both', dests: p.dests },
+    });
+    a.setAutoShapes(p.arrow ? [{ orig: p.arrow.from, dest: p.arrow.to, brush: 'green' }] : []);
+  }, [p.fen, p.orientation, p.turn, p.check, p.lastMove?.[0], p.lastMove?.[1], p.dests, p.arrow?.from, p.arrow?.to, p.resetToken]);
+
+  return (
+    <div className="board-wrap">
+      <div className="cg-host" ref={host} />
+      {p.badge && (
+        <div className="badge-cell" style={squareBox(p.badge.square, p.orientation)}>
+          <span className="badge" style={{ background: p.badge.color }}>
+            {p.badge.glyph}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Badge({ cls, small }: { cls: keyof typeof CLS_META; small?: boolean }) {
+  const m = CLS_META[cls];
+  return (
+    <span className={`cls-badge ${small ? 'small' : ''}`} style={{ background: m.color }} title={m.label}>
+      {m.glyph}
+    </span>
+  );
+}
+
+function pvToSan(fen: string, pv: string[], max = 8): string {
+  const c = new Chess(fen);
+  const out: string[] = [];
+  for (let i = 0; i < pv.length && i < max; i++) {
+    try {
+      const m = c.move({ from: pv[i].slice(0, 2), to: pv[i].slice(2, 4), promotion: pv[i].length > 4 ? pv[i][4] : undefined });
+      const n = parseInt(c.fen().split(' ')[5], 10);
+      const moveNo = m.color === 'w' ? n : m.color === 'b' ? n - 1 : n;
+      if (m.color === 'w') out.push(`${moveNo}.${m.san}`);
+      else out.push(i === 0 ? `${moveNo}...${m.san}` : m.san);
+    } catch {
+      break;
+    }
+  }
+  return out.join(' ');
+}
+
+export function EvalGraph({ positions, ply, onSelect }: { positions: PositionEval[]; ply: number; onSelect: (ply: number) => void }) {
+  const W = 320;
+  const H = 84;
+  const n = positions.length - 1;
+  if (n < 1) return null;
+  const pts = positions.map((p, i) => {
+    const wp = winPercent(scoreToCp(p.lines[0]?.score ?? { cp: 0 }));
+    return [(i / n) * W, H - (wp / 100) * H] as const;
+  });
+  const line = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const area = `0,${H} ${line} ${W},${H}`;
+  const cx = (ply / n) * W;
+  return (
+    <svg
+      className="graph"
+      viewBox={`0 0 ${W} ${H}`}
+      preserveAspectRatio="none"
+      onClick={(e) => {
+        const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
+        onSelect(Math.round(((e.clientX - r.left) / r.width) * n));
+      }}
+    >
+      <rect x="0" y="0" width={W} height={H} fill="#262a26" />
+      <polygon points={area} fill="#e9ece6" />
+      <line x1="0" x2={W} y1={H / 2} y2={H / 2} stroke="#6b756b" strokeWidth="0.6" strokeDasharray="3 3" />
+      <polyline points={line} fill="none" stroke="#5fbf4a" strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
+      <line x1={cx} x2={cx} y1="0" y2={H} stroke="#5fbf4a" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+function SideCard({ name, rating, stats, side }: { name: string; rating?: string; stats: SideStats; side: 'white' | 'black' }) {
+  return (
+    <div className="side-card">
+      <div className="side-head">
+        <span className={`dot ${side}`} />
+        <span className="side-name">{name}</span>
+        {rating && <span className="muted">({rating})</span>}
+      </div>
+      <div className="big-acc">{stats.accuracy === null ? '–' : stats.accuracy.toFixed(1)}<small>%</small></div>
+      <div className="muted tiny">accuracy</div>
+    </div>
+  );
+}
+
+export interface ReviewPanelProps {
+  game: ParsedGame | null;
+  hasAnalysis: boolean;
+  result: ReviewResult | null;
+  positions: PositionEval[] | null;
+  ply: number;
+  progress: { done: number; total: number } | null;
+  engineError: string | null;
+  showArrow: boolean;
+  onToggleArrow: (v: boolean) => void;
+  onAnalyze: () => void;
+  onCancel: () => void;
+  onSelectPly: (p: number) => void;
+  onOpenGames: () => void;
+}
+
+export function ReviewPanel(p: ReviewPanelProps) {
+  const { game, result } = p;
+  if (!game) {
+    return (
+      <div className="card empty">
+        <h3>No game loaded</h3>
+        <p className="muted">Import a PGN from Chess.com, Lichess or any other site to get a full game review, or just use the board to explore positions.</p>
+        <button className="btn primary" onClick={p.onOpenGames}>Import a game</button>
+      </div>
+    );
+  }
+  const h = game.headers;
+  const cur = result && p.ply > 0 ? result.reviews[p.ply - 1] : null;
+  const mv = p.ply > 0 ? game.moves[p.ply - 1] : null;
+
+  return (
+    <div className="stack">
+      <div className="card">
+        <div className="game-title">{gameTitle(h)}</div>
+        <div className="muted tiny">
+          {[h.Result, prettyDate(h), prettyTimeControl(h) && `${prettyTimeControl(h)} min`, h.Event && h.Event !== '?' ? h.Event : '']
+            .filter(Boolean)
+            .join(' · ')}
+        </div>
+      </div>
+
+      {!p.hasAnalysis && (
+        <div className="card">
+          {p.progress ? (
+            <>
+              <div className="row between">
+                <strong>Analyzing with Stockfish…</strong>
+                <span className="muted">{p.progress.done}/{p.progress.total}</span>
+              </div>
+              <div className="progress"><div style={{ width: `${(p.progress.done / p.progress.total) * 100}%` }} /></div>
+              <button className="btn" onClick={p.onCancel}>Cancel</button>
+            </>
+          ) : (
+            <>
+              <strong>Game review</strong>
+              <p className="muted">Stockfish checks every position in your browser, then each move is rated from Brilliant to Blunder. Nothing is uploaded anywhere.</p>
+              {p.engineError && <p className="error">{p.engineError}</p>}
+              <button className="btn primary wide" onClick={p.onAnalyze} disabled={!!p.engineError}>Start review</button>
+            </>
+          )}
+        </div>
+      )}
+
+      {result && (
+        <>
+          <div className="card">
+            <div className="row between sides">
+              <SideCard name={h.White || 'White'} rating={h.WhiteElo} stats={result.summary.white} side="white" />
+              <SideCard name={h.Black || 'Black'} rating={h.BlackElo} stats={result.summary.black} side="black" />
+            </div>
+            {p.positions && <EvalGraph positions={p.positions} ply={p.ply} onSelect={p.onSelectPly} />}
+          </div>
+
+          <div className="card">
+            <table className="stats">
+              <thead>
+                <tr><th /><th>{h.White || 'White'}</th><th>{h.Black || 'Black'}</th></tr>
+              </thead>
+              <tbody>
+                {CLS_ORDER.map((c) => (
+                  <tr key={c}>
+                    <td><span className="row gap"><Badge cls={c} small /> {CLS_META[c].label}</span></td>
+                    <td style={{ color: result.summary.white.counts[c] ? CLS_META[c].color : undefined }}>{result.summary.white.counts[c]}</td>
+                    <td style={{ color: result.summary.black.counts[c] ? CLS_META[c].color : undefined }}>{result.summary.black.counts[c]}</td>
+                  </tr>
+                ))}
+                <tr className="sep"><td>Average centipawn loss</td><td>{result.summary.white.acpl?.toFixed(0) ?? '–'}</td><td>{result.summary.black.acpl?.toFixed(0) ?? '–'}</td></tr>
+                <tr><td>Estimated performance</td><td>{result.summary.white.performance ?? '–'}</td><td>{result.summary.black.performance ?? '–'}</td></tr>
+              </tbody>
+            </table>
+            <p className="muted tiny">Performance is a rough estimate derived from average centipawn loss, not an official rating.</p>
+          </div>
+
+          <div className="card">
+            <strong>Opening</strong>
+            {result.summary.opening ? (
+              <p>
+                <span className="eco">{result.summary.opening.eco}</span> {result.summary.opening.name}
+              </p>
+            ) : (
+              <p className="muted">No named opening matched the built-in database.</p>
+            )}
+            <p className="muted tiny">
+              {result.summary.bookExit === null
+                ? `All ${result.summary.bookMoves} moves stayed in opening theory.`
+                : `${result.summary.bookMoves} book move${result.summary.bookMoves === 1 ? '' : 's'}. The game left the database at move ${Math.floor(result.summary.bookExit / 2) + 1}${game.moves[result.summary.bookExit].color === 'w' ? '' : '…'} (${game.moves[result.summary.bookExit].san}).`}
+            </p>
+            {result.summary.theory && (
+              <p className="muted tiny">
+                Theory continued with {result.summary.theory.alternatives.slice(0, 5).join(', ')}; the game played {result.summary.theory.played}.
+              </p>
+            )}
+          </div>
+        </>
+      )}
+
+      {cur && mv && (
+        <div className="card coach" style={{ borderColor: CLS_META[cur.cls].color }}>
+          <div className="row gap">
+            <Badge cls={cur.cls} />
+            <div>
+              <div className="coach-title" style={{ color: CLS_META[cur.cls].color }}>{mv.san} is {CLS_META[cur.cls].label.toLowerCase()}</div>
+              <div className="muted tiny">Move {Math.ceil(mv.ply / 2)}{mv.color === 'b' ? '…' : '.'} · accuracy {cur.accuracy.toFixed(0)}%</div>
+            </div>
+          </div>
+          <p>{cur.explanation}</p>
+          <div className="kv">
+            <span>Played</span><b>{mv.san}</b>
+            <span>Engine best</span><b>{cur.bestSan || '–'}</b>
+            <span>Eval before</span><b>{formatScore(cur.evalBefore)}</b>
+            <span>Eval after</span><b>{formatScore(cur.evalAfter)}</b>
+          </div>
+          {cur.tags.length > 0 && (
+            <div className="tags">{cur.tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>
+          )}
+          <label className="check">
+            <input type="checkbox" checked={p.showArrow} onChange={(e) => p.onToggleArrow(e.target.checked)} /> Show engine's best move on the board
+          </label>
+        </div>
+      )}
+      {p.hasAnalysis && !cur && <p className="muted tiny center">Step through the game to see an explanation for each move.</p>}
+    </div>
+  );
+}
+
+export function MovesPanel({ game, result, ply, onSelect }: { game: ParsedGame | null; result: ReviewResult | null; ply: number; onSelect: (p: number) => void }) {
+  if (!game) return <div className="card empty"><p className="muted">Load a game to see its moves.</p></div>;
+  const rows: { no: number; w?: MoveRec; b?: MoveRec; wi?: number; bi?: number }[] = [];
+  game.moves.forEach((m, i) => {
+    const no = Math.ceil(m.ply / 2);
+    let row = rows[rows.length - 1];
+    if (m.color === 'w' || !row || row.no !== no) {
+      row = { no };
+      rows.push(row);
+    }
+    if (m.color === 'w') {
+      row.w = m;
+      row.wi = i;
+    } else {
+      row.b = m;
+      row.bi = i;
+    }
+  });
+  const cell = (m: MoveRec | undefined, i: number | undefined) => {
+    if (!m || i === undefined) return <span className="mv empty" />;
+    const r = result?.reviews[i];
+    return (
+      <button className={`mv ${ply === i + 1 ? 'active' : ''}`} onClick={() => onSelect(i + 1)}>
+        {r && <Badge cls={r.cls} small />}
+        <span>{m.san}</span>
+      </button>
+    );
+  };
+  return (
+    <div className="card moves">
+      {rows.map((r) => (
+        <div className="mrow" key={r.no}>
+          <span className="mno">{r.no}.</span>
+          {cell(r.w, r.wi)}
+          {cell(r.b, r.bi)}
+        </div>
+      ))}
+      <div className="muted tiny">{game.headers.Result && game.headers.Result !== '?' ? game.headers.Result : ''}</div>
+    </div>
+  );
+}
+
+export interface EnginePanelProps {
+  fen: string;
+  lines: EngineLine[];
+  enabled: boolean;
+  busy: boolean;
+  error: string | null;
+  onToggle: (v: boolean) => void;
+  onPlay: (uci: string) => void;
+}
+
+export function EnginePanel(p: EnginePanelProps) {
+  return (
+    <div className="stack">
+      <div className="card">
+        <div className="row between">
+          <strong>Live engine</strong>
+          <label className="switch">
+            <input type="checkbox" checked={p.enabled} onChange={(e) => p.onToggle(e.target.checked)} />
+            <span />
+          </label>
+        </div>
+        {p.error && <p className="error">{p.error}</p>}
+        {p.busy && <p className="muted tiny">Paused while the game review is running.</p>}
+        {!p.enabled && <p className="muted tiny">Turn on to see the best lines for the current position.</p>}
+      </div>
+      {p.enabled && !p.busy && (
+        <div className="card lines">
+          {p.lines.length === 0 && <p className="muted">Thinking…</p>}
+          {p.lines.map((l) => (
+            <button key={l.multipv} className="line" onClick={() => l.pv[0] && p.onPlay(l.pv[0])} title="Play the first move of this line">
+              <span className={`score ${scoreToCp(l.score) >= 0 ? 'w' : 'b'}`}>{formatScore(l.score)}</span>
+              <span className="pv">{pvToSan(p.fen, l.pv)}</span>
+              <span className="muted tiny">d{l.depth}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export interface GamesPanelProps {
+  imported: ParsedGame[];
+  importErrors: string[];
+  library: SavedGame[];
+  currentSavedId?: string;
+  onImportText: (text: string) => void;
+  onOpenParsed: (g: ParsedGame) => void;
+  onSaveParsed: (g: ParsedGame) => void;
+  onSaveAll: () => void;
+  onOpenSaved: (g: SavedGame) => void;
+  onRename: (g: SavedGame, name: string) => void;
+  onMoveFolder: (g: SavedGame, folder: string) => void;
+  onDelete: (g: SavedGame) => void;
+  onExport: (g: SavedGame, annotated: boolean) => void;
+  onLoadSample: () => void;
+}
+
+export function GamesPanel(p: GamesPanelProps) {
+  const [text, setText] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+  const folders = useMemo(() => {
+    const m = new Map<string, SavedGame[]>();
+    for (const g of p.library) {
+      const f = g.folder || 'Unsorted';
+      if (!m.has(f)) m.set(f, []);
+      m.get(f)!.push(g);
+    }
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [p.library]);
+
+  const onFile = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const parts: string[] = [];
+    for (const f of Array.from(files)) parts.push(await f.text());
+    p.onImportText(parts.join('\n\n'));
+    if (fileRef.current) fileRef.current.value = '';
+  };
+
+  return (
+    <div className="stack">
+      <div className="card">
+        <strong>Import games</strong>
+        <div
+          className="drop"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            void onFile(e.dataTransfer.files);
+          }}
+          onClick={() => fileRef.current?.click()}
+        >
+          <div>Drop a .pgn file here or tap to browse</div>
+          <div className="muted tiny">Files with many games are supported</div>
+        </div>
+        <input ref={fileRef} type="file" accept=".pgn,.txt,text/plain" multiple hidden onChange={(e) => void onFile(e.target.files)} />
+        <textarea
+          className="paste"
+          placeholder="…or paste PGN text here"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={5}
+          spellCheck={false}
+        />
+        <div className="row gap wrap">
+          <button className="btn primary" disabled={!text.trim()} onClick={() => { p.onImportText(text); setText(''); }}>Load PGN</button>
+          <button className="btn" onClick={p.onLoadSample}>Try a sample game</button>
+        </div>
+        {p.importErrors.map((e, i) => <p className="error" key={i}>{e}</p>)}
+      </div>
+
+      {p.imported.length > 1 && (
+        <div className="card">
+          <div className="row between">
+            <strong>{p.imported.length} games found</strong>
+            <button className="btn small" onClick={p.onSaveAll}>Save all</button>
+          </div>
+          <div className="glist">
+            {p.imported.map((g) => (
+              <div className="grow" key={g.id}>
+                <button className="gmain" onClick={() => p.onOpenParsed(g)}>
+                  <span>{gameTitle(g.headers)}</span>
+                  <span className="muted tiny">{[g.headers.Result, prettyDate(g.headers), `${Math.ceil(g.moves.length / 2)} moves`].filter(Boolean).join(' · ')}</span>
+                </button>
+                <button className="btn small" onClick={() => p.onSaveParsed(g)}>Save</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="card">
+        <strong>Library</strong>
+        {p.library.length === 0 && <p className="muted tiny">Saved games stay in this browser (IndexedDB). Nothing is sent to a server.</p>}
+        {folders.map(([folder, games]) => (
+          <div key={folder} className="folder">
+            <div className="folder-name">{folder} <span className="muted">({games.length})</span></div>
+            {games.map((g) => (
+              <div className={`lib-item ${g.id === p.currentSavedId ? 'current' : ''}`} key={g.id}>
+                <button className="gmain" onClick={() => p.onOpenSaved(g)}>
+                  <span>{g.name}</span>
+                  <span className="muted tiny">
+                    {[g.headers.Result, prettyDate(g.headers), g.analysis ? 'analyzed' : 'not analyzed'].filter(Boolean).join(' · ')}
+                  </span>
+                </button>
+                <div className="actions">
+                  <button className="btn small" onClick={() => { const n = window.prompt('Rename game', g.name); if (n?.trim()) p.onRename(g, n.trim()); }}>Rename</button>
+                  <button className="btn small" onClick={() => { const f = window.prompt('Folder name', g.folder || 'Unsorted'); if (f?.trim()) p.onMoveFolder(g, f.trim()); }}>Folder</button>
+                  <button className="btn small" onClick={() => p.onExport(g, false)}>PGN</button>
+                  <button className="btn small" disabled={!g.analysis} title={g.analysis ? '' : 'Analyze the game first'} onClick={() => p.onExport(g, true)}>Annotated</button>
+                  <button className="btn small danger" onClick={() => { if (window.confirm(`Delete "${g.name}"?`)) p.onDelete(g); }}>Delete</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function NumField({ label, value, step = 1, min, max, onChange, hint }: { label: string; value: number; step?: number; min?: number; max?: number; onChange: (v: number) => void; hint?: string }) {
+  return (
+    <label className="field">
+      <span>{label}{hint && <small className="muted"> {hint}</small>}</span>
+      <input type="number" value={value} step={step} min={min} max={max} onChange={(e) => { const v = parseFloat(e.target.value); if (!Number.isNaN(v)) onChange(v); }} />
+    </label>
+  );
+}
+
+export function SettingsPanel({ settings, hasAnalysis, onChange }: { settings: Settings; hasAnalysis: boolean; onChange: (s: Settings) => void }) {
+  const t = settings.thresholds;
+  const setT = (patch: Partial<Thresholds>) => onChange({ ...settings, thresholds: { ...t, ...patch } });
+  return (
+    <div className="stack">
+      <div className="card">
+        <strong>Engine</strong>
+        <div className="row gap wrap presets">
+          {PRESETS.map((pr) => (
+            <button key={pr.label} className={`btn small ${settings.depth === pr.depth && settings.movetime === pr.movetime ? 'primary' : ''}`} onClick={() => onChange({ ...settings, depth: pr.depth, movetime: pr.movetime })}>{pr.label}</button>
+          ))}
+        </div>
+        <label className="field">
+          <span>Depth: <b>{settings.depth}</b></span>
+          <input type="range" min={8} max={26} value={settings.depth} onChange={(e) => onChange({ ...settings, depth: +e.target.value })} />
+        </label>
+        <label className="field">
+          <span>Time per position: <b>{settings.movetime ? `${(settings.movetime / 1000).toFixed(1)} s` : 'no limit'}</b></span>
+          <input type="range" min={0} max={10000} step={100} value={settings.movetime} onChange={(e) => onChange({ ...settings, movetime: +e.target.value })} />
+        </label>
+        <label className="field">
+          <span>Live engine lines (MultiPV): <b>{settings.multipv}</b></span>
+          <input type="range" min={1} max={5} value={settings.multipv} onChange={(e) => onChange({ ...settings, multipv: +e.target.value })} />
+        </label>
+        <p className="muted tiny">Depth and time apply to the next game review. Each position stops at whichever limit it reaches first. Higher values are slower but more accurate. Re-run a review to apply new engine settings.</p>
+      </div>
+
+      <div className="card">
+        <div className="row between"><strong>Move classification</strong><button className="btn small" onClick={() => onChange({ ...settings, thresholds: DEFAULT_THRESHOLDS })}>Reset</button></div>
+        <p className="muted tiny">Thresholds are percentage points of win probability lost by the move (0–100). {hasAnalysis ? 'Changes apply instantly to the current review.' : ''}</p>
+        <NumField label="Best (max loss)" value={t.bestMaxLoss} step={0.1} min={0} onChange={(v) => setT({ bestMaxLoss: v })} />
+        <NumField label="Excellent up to" value={t.excellentMax} step={0.5} min={0} onChange={(v) => setT({ excellentMax: v })} />
+        <NumField label="Good up to" value={t.goodMax} step={0.5} min={0} onChange={(v) => setT({ goodMax: v })} />
+        <NumField label="Inaccuracy up to" value={t.inaccuracyMax} step={0.5} min={0} onChange={(v) => setT({ inaccuracyMax: v })} hint="(above = mistake)" />
+        <NumField label="Mistake up to" value={t.mistakeMax} step={0.5} min={0} onChange={(v) => setT({ mistakeMax: v })} hint="(above = blunder)" />
+        <NumField label="Great: gap to 2nd-best" value={t.greatGap} step={1} min={0} onChange={(v) => setT({ greatGap: v })} />
+        <NumField label="Brilliant: min sacrifice" value={t.brilliantMinSacrifice} step={1} min={1} onChange={(v) => setT({ brilliantMinSacrifice: v })} hint="(pawns)" />
+      </div>
+
+      <button className="btn" onClick={() => onChange(DEFAULT_SETTINGS)}>Reset all settings</button>
+    </div>
+  );
+}
+
+/* ==========================================================================
+   9. MAIN APPLICATION (from src/App.tsx)
+   ========================================================================== */
+type Tab = 'review' | 'moves' | 'engine' | 'games' | 'settings';
+
+interface CurrentGame {
+  parsed: ParsedGame;
+  savedId?: string;
+  name: string;
+  folder: string;
+  createdAt?: number;
+  analysis?: StoredAnalysis;
+}
+
+interface Explore {
+  basePly: number;
+  moves: MoveRec[];
+  idx: number;
+}
+
+const START_FEN = new Chess().fen();
+
+function App() {
+  const [settings, setSettings] = useState<Settings>(loadSettings);
+  const [tab, setTab] = useState<Tab>('games');
+  const [game, setGame] = useState<CurrentGame | null>(null);
+  const [ply, setPly] = useState(0);
+  const [explore, setExplore] = useState<Explore | null>(null);
+  const [orientation, setOrientation] = useState<'white' | 'black'>('white');
+  const [imported, setImported] = useState<ParsedGame[]>([]);
+  const [importErrors, setImportErrors] = useState<string[]>([]);
+  const [library, setLibrary] = useState<SavedGame[]>([]);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [engineError, setEngineError] = useState<string | null>(null);
+  const [live, setLive] = useState<{ fen: string; lines: EngineLine[] }>({ fen: '', lines: [] });
+  const [promo, setPromo] = useState<{ from: string; to: string } | null>(null);
+  const [resetToken, setResetToken] = useState(0);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const engineRef = useRef<Engine | null>(null);
+  const abortRef = useRef<AbortFlag>({ aborted: false });
+
+  const flash = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast((t) => (t === msg ? null : t)), 2800);
+  }, []);
+
+  useEffect(() => {
+    try {
+      const eng = new Engine();
+      engineRef.current = eng;
+      eng.ready.catch((e: Error) => setEngineError(`Engine error: ${e.message}`));
+    } catch (e) {
+      setEngineError(`Engine error: ${(e as Error).message}`);
+    }
+    return () => {
+      engineRef.current?.terminate();
+      engineRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => saveSettings(settings), [settings]);
+  useEffect(() => {
+    listGames().then(setLibrary).catch(() => flash('Saved games are unavailable (browser storage is blocked).'));
+  }, [flash]);
+
+  const moves = game?.parsed.moves ?? [];
+  const fens = useMemo(() => (game ? [game.parsed.startFen, ...game.parsed.moves.map((m) => m.fenAfter)] : [START_FEN]), [game]);
+  const currentFen = explore ? (explore.idx === 0 ? fens[explore.basePly] : explore.moves[explore.idx - 1].fenAfter) : fens[Math.min(ply, fens.length - 1)];
+  const lastMoveRec: MoveRec | undefined = explore ? (explore.idx > 0 ? explore.moves[explore.idx - 1] : undefined) : ply > 0 ? moves[ply - 1] : undefined;
+
+  const { dests, check, turn } = useMemo(() => {
+    const c = new Chess(currentFen);
+    const d = new Map<string, string[]>();
+    for (const m of c.moves({ verbose: true })) {
+      const arr = d.get(m.from) ?? [];
+      if (!arr.includes(m.to)) arr.push(m.to);
+      d.set(m.from, arr);
+    }
+    return { dests: d, check: c.isCheck(), turn: (c.turn() === 'w' ? 'white' : 'black') as 'white' | 'black' };
+  }, [currentFen]);
+
+  const result = useMemo(() => {
+    if (!game?.analysis) return null;
+    try {
+      return buildReview(game.parsed.moves, game.analysis.positions, settings.thresholds);
+    } catch (e) {
+      console.error(e);
+      return null;
+    }
+  }, [game, settings.thresholds]);
+
+  const review = !explore && result && ply > 0 ? result.reviews[ply - 1] : null;
+  const cachedScore = !explore && game?.analysis ? game.analysis.positions[ply]?.lines[0]?.score : undefined;
+  const liveScore = live.fen === currentFen ? live.lines[0]?.score : undefined;
+  const evalScore = cachedScore ?? liveScore;
+
+  const arrow = useMemo(() => {
+    if (!settings.showArrow || !review || !review.bestUci) return null;
+    if (review.cls === 'best' || review.cls === 'great' || review.cls === 'brilliant' || review.cls === 'book') return null;
+    return { from: review.bestUci.slice(0, 2), to: review.bestUci.slice(2, 4) };
+  }, [review, settings.showArrow]);
+
+  const badge = review && lastMoveRec ? { square: lastMoveRec.to, color: CLS_META[review.cls].color, glyph: CLS_META[review.cls].glyph } : null;
+
+  const busy = progress !== null;
+  useEffect(() => {
+    const eng = engineRef.current;
+    if (!eng || !settings.liveEngine || busy || engineError) return;
+    let dead = false;
+    const timer = window.setTimeout(() => {
+      const term = terminalEval(currentFen);
+      if (term) {
+        setLive({ fen: currentFen, lines: term.lines });
+        return;
+      }
+      setLive({ fen: currentFen, lines: [] });
+      eng
+        .analyze(currentFen, {
+          depth: Math.min(settings.depth, 20),
+          multipv: settings.multipv,
+          owner: 'live',
+          onInfo: (lines) => {
+            if (!dead) setLive({ fen: currentFen, lines });
+          },
+        })
+        .catch(() => undefined);
+    }, 200);
+    return () => {
+      dead = true;
+      window.clearTimeout(timer);
+      eng.stop('live');
+    };
+  }, [currentFen, settings.liveEngine, settings.depth, settings.multipv, busy, engineError]);
+
+  const total = moves.length;
+  const goTo = useCallback(
+    (p: number) => {
+      setExplore(null);
+      setPromo(null);
+      setPly(Math.max(0, Math.min(total, p)));
+    },
+    [total],
+  );
+  const prev = useCallback(() => {
+    if (explore) {
+      if (explore.idx > 0) setExplore({ ...explore, idx: explore.idx - 1 });
+      else {
+        setPly(explore.basePly);
+        setExplore(null);
+      }
+    } else setPly((p) => Math.max(0, p - 1));
+  }, [explore]);
+  const next = useCallback(() => {
+    if (explore) {
+      if (explore.idx < explore.moves.length) setExplore({ ...explore, idx: explore.idx + 1 });
+    } else setPly((p) => Math.min(total, p + 1));
+  }, [explore, total]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); next(); }
+      else if (e.key === 'ArrowUp' || e.key === 'Home') { e.preventDefault(); goTo(0); }
+      else if (e.key === 'ArrowDown' || e.key === 'End') { e.preventDefault(); goTo(total); }
+      else if (e.key === 'f' || e.key === 'F') setOrientation((o) => (o === 'white' ? 'black' : 'white'));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [prev, next, goTo, total]);
+
+  const applyMove = useCallback(
+    (from: string, to: string, promotion?: string) => {
+      const c = new Chess(currentFen);
+      let m;
+      try {
+        m = c.move({ from, to, promotion });
+      } catch {
+        setResetToken((t) => t + 1);
+        return;
+      }
+      const base = explore ? explore.basePly + explore.idx : ply;
+      const rec: MoveRec = {
+        ply: base + 1,
+        color: m.color,
+        san: m.san,
+        uci: m.from + m.to + (m.promotion ?? ''),
+        from: m.from,
+        to: m.to,
+        fenBefore: m.before,
+        fenAfter: m.after,
+        piece: m.piece,
+        captured: m.captured,
+        promotion: m.promotion,
+      };
+      if (!explore && game && ply < total && moves[ply].uci === rec.uci) {
+        setPly(ply + 1);
+        return;
+      }
+      if (explore) {
+        const kept = explore.moves.slice(0, explore.idx);
+        setExplore({ ...explore, moves: [...kept, rec], idx: kept.length + 1 });
+      } else {
+        setExplore({ basePly: ply, moves: [rec], idx: 1 });
+      }
+    },
+    [currentFen, explore, ply, game, total, moves],
+  );
+
+  const onBoardMove = useCallback(
+    (from: string, to: string) => {
+      const c = new Chess(currentFen);
+      const cands = c.moves({ verbose: true }).filter((m) => m.from === from && m.to === to);
+      if (cands.some((m) => m.promotion)) setPromo({ from, to });
+      else applyMove(from, to);
+    },
+    [currentFen, applyMove],
+  );
+
+  const playUci = (uci: string) => applyMove(uci.slice(0, 2), uci.slice(2, 4), uci.length > 4 ? uci[4] : undefined);
+
+  const openGame = useCallback((parsed: ParsedGame, extra?: Partial<CurrentGame>) => {
+    abortRef.current.aborted = true;
+    engineRef.current?.stop('batch');
+    setProgress(null);
+    setGame({ parsed, name: gameTitle(parsed.headers), folder: 'Unsorted', ...extra });
+    setPly(0);
+    setExplore(null);
+    setPromo(null);
+    setOrientation('white');
+    setTab('review');
+  }, []);
+
+  const importText = useCallback(
+    (text: string) => {
+      const chunks = splitGames(text);
+      const ok: ParsedGame[] = [];
+      const errs: string[] = [];
+      chunks.forEach((c, i) => {
+        try {
+          ok.push(parseGame(c));
+        } catch (e) {
+          errs.push(chunks.length > 1 ? `Game ${i + 1}: ${(e as Error).message}` : (e as Error).message);
+        }
+      });
+      setImportErrors(errs);
+      setImported(ok);
+      if (ok.length === 1) openGame(ok[0]);
+      else if (ok.length > 1) flash(`${ok.length} games found. Pick one to open.`);
+      else if (!errs.length) setImportErrors(['No PGN found in that text.']);
+    },
+    [openGame, flash],
+  );
+
+  const refreshLibrary = useCallback(async () => {
+    try {
+      setLibrary(await listGames());
+    } catch {
+      flash('Could not read saved games.');
+    }
+  }, [flash]);
+
+  const persist = useCallback(
+    async (g: CurrentGame): Promise<string | undefined> => {
+      const id = g.savedId ?? uid();
+      const rec: SavedGame = {
+        id,
+        name: g.name,
+        folder: g.folder,
+        createdAt: g.createdAt ?? Date.now(),
+        updatedAt: Date.now(),
+        pgn: g.parsed.pgn,
+        headers: g.parsed.headers,
+        analysis: g.analysis,
+      };
+      try {
+        await putGame(rec);
+        await refreshLibrary();
+        return id;
+      } catch {
+        flash('Could not save: browser storage is unavailable.');
+        return undefined;
+      }
+    },
+    [refreshLibrary, flash],
+  );
+
+  const saveCurrent = async () => {
+    if (!game) return;
+    const id = await persist(game);
+    if (id) {
+      setGame((g) => (g ? { ...g, savedId: id } : g));
+      flash('Saved to your library');
+    }
+  };
+
+  const saveParsed = async (p: ParsedGame) => {
+    const id = await persist({ parsed: p, name: gameTitle(p.headers), folder: 'Unsorted' });
+    if (id) flash('Saved to your library');
+  };
+
+  const saveAll = async () => {
+    for (const p of imported) await persist({ parsed: p, name: gameTitle(p.headers), folder: 'Unsorted' });
+    flash(`Saved ${imported.length} games`);
+  };
+
+  const openSaved = (s: SavedGame) => {
+    try {
+      const parsed = parseGame(s.pgn);
+      openGame(parsed, { savedId: s.id, name: s.name, folder: s.folder, createdAt: s.createdAt, analysis: s.analysis });
+    } catch (e) {
+      flash((e as Error).message);
+    }
+  };
+
+  const updateSaved = async (s: SavedGame, patch: Partial<SavedGame>) => {
+    try {
+      await putGame({ ...s, ...patch, updatedAt: Date.now() });
+      await refreshLibrary();
+      setGame((g) => (g && g.savedId === s.id ? { ...g, name: patch.name ?? g.name, folder: patch.folder ?? g.folder } : g));
+    } catch {
+      flash('Could not update the game.');
+    }
+  };
+
+  const removeSaved = async (s: SavedGame) => {
+    try {
+      await deleteGame(s.id);
+      await refreshLibrary();
+      setGame((g) => (g && g.savedId === s.id ? { ...g, savedId: undefined } : g));
+    } catch {
+      flash('Could not delete the game.');
+    }
+  };
+
+  const exportSaved = (s: SavedGame, annotated: boolean) => {
+    try {
+      const parsed = parseGame(s.pgn);
+      let text = s.pgn.trim() + '\n';
+      if (annotated && s.analysis) {
+        const r = buildReview(parsed.moves, s.analysis.positions, settings.thresholds);
+        text = exportPgn(parsed, r.reviews);
+      } else text = exportPgn(parsed, null);
+      download(`${s.name}${annotated ? ' (analyzed)' : ''}.pgn`, text);
+    } catch (e) {
+      flash((e as Error).message);
+    }
+  };
+
+  const startAnalysis = async () => {
+    const eng = engineRef.current;
+    if (!game || !eng || busy) return;
+    const flag: AbortFlag = { aborted: false };
+    abortRef.current = flag;
+    const target = game;
+    setProgress({ done: 0, total: target.parsed.moves.length + 1 });
+    try {
+      const res = await analyzeGame(
+        target.parsed,
+        eng,
+        { depth: settings.depth, movetime: settings.movetime },
+        (done, tot) => setProgress({ done, total: tot }),
+        flag,
+      );
+      if (res && !flag.aborted) {
+        const updated: CurrentGame = { ...target, analysis: res };
+        setGame((g) => (g && g.parsed.id === target.parsed.id ? updated : g));
+        if (target.savedId) await persist(updated);
+      }
+    } catch (e) {
+      setEngineError(`Analysis failed: ${(e as Error).message}`);
+    } finally {
+      setProgress(null);
+    }
+  };
+
+  const cancelAnalysis = () => {
+    abortRef.current.aborted = true;
+    engineRef.current?.stop('batch');
+  };
+
+  const h = game?.parsed.headers ?? {};
+  const topIsBlack = orientation === 'white';
+  const bar = (color: 'w' | 'b') => {
+    const name = color === 'w' ? h.White || 'White' : h.Black || 'Black';
+    const rating = color === 'w' ? h.WhiteElo : h.BlackElo;
+    return (
+      <div className="playerbar">
+        <span className={`dot ${color === 'w' ? 'white' : 'black'}`} />
+        <span className="pname">{game ? name : color === 'w' ? 'White' : 'Black'}</span>
+        {rating && rating !== '?' && <span className="muted">({rating})</span>}
+        {game && result && (
+          <span className="pacc">{(color === 'w' ? result.summary.white : result.summary.black).accuracy?.toFixed(1)}%</span>
+        )}
+      </div>
+    );
+  };
+
+  const exploring = !!explore;
+  const tabs: [Tab, string][] = [
+    ['review', 'Review'],
+    ['moves', 'Moves'],
+    ['engine', 'Engine'],
+    ['games', 'Games'],
+    ['settings', 'Settings'],
+  ];
+
+  return (
+    <div className="app">
+      <header className="top">
+        <div className="brand">
+          <span className="logo">♞</span>
+          <span>Fianchetto</span>
+          <span className="tag">free game review</span>
+        </div>
+        <div className="top-actions">
+          {game && (
+            <button className="btn small" onClick={saveCurrent}>{game.savedId ? 'Update saved' : 'Save game'}</button>
+          )}
+        </div>
+      </header>
+
+      <main className="layout">
+        <section className="boardcol">
+          {bar(topIsBlack ? 'b' : 'w')}
+          <div className="boardrow">
+            <EvalBar score={evalScore} flipped={orientation === 'black'} />
+            <div className="boardbox">
+              <Board
+                fen={currentFen}
+                orientation={orientation}
+                turn={turn}
+                lastMove={lastMoveRec ? [lastMoveRec.from, lastMoveRec.to] : undefined}
+                check={check}
+                dests={dests}
+                onMove={onBoardMove}
+                arrow={arrow}
+                resetToken={resetToken}
+                badge={badge}
+              />
+              {promo && (
+                <div className="promo-overlay" onClick={() => { setPromo(null); setResetToken((t) => t + 1); }}>
+                  <div className="promo" onClick={(e) => e.stopPropagation()}>
+                    <div className="muted tiny">Promote to</div>
+                    <div className="row gap">
+                      {([['q', '♛', 'Queen'], ['r', '♜', 'Rook'], ['b', '♝', 'Bishop'], ['n', '♞', 'Knight']] as const).map(([p, g, n]) => (
+                        <button key={p} className="promo-btn" title={n} onClick={() => { const pr = promo; setPromo(null); applyMove(pr.from, pr.to, p); }}>{g}</button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+          {bar(topIsBlack ? 'w' : 'b')}
+
+          <div className="controls">
+            <button className="ctl" onClick={() => goTo(0)} title="First move (Home)" disabled={!exploring && ply === 0}>⏮</button>
+            <button className="ctl" onClick={prev} title="Previous (←)" disabled={!exploring && ply === 0}>◀</button>
+            <button className="ctl" onClick={next} title="Next (→)" disabled={exploring ? explore!.idx >= explore!.moves.length : ply >= total}>▶</button>
+            <button className="ctl" onClick={() => goTo(total)} title="Last move (End)" disabled={!exploring && ply >= total}>⏭</button>
+            <button className="ctl flip" onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))} title="Flip board (F)">⇅ Flip</button>
+          </div>
+
+          <div className="statusline">
+            {exploring ? (
+              <span>
+                Exploring a variation. <button className="link" onClick={() => { setPly(explore!.basePly); setExplore(null); }}>Back to the game</button>
+              </span>
+            ) : game ? (
+              <span className="muted">
+                {ply === 0 ? 'Start position' : `Move ${Math.ceil(ply / 2)}${moves[ply - 1].color === 'b' ? '…' : '.'} ${moves[ply - 1].san}`}
+                {evalScore ? ` · ${formatScore(evalScore)}` : ''}
+              </span>
+            ) : (
+              <span className="muted">Analysis board — move the pieces freely{evalScore ? ` · ${formatScore(evalScore)}` : ''}</span>
+            )}
+          </div>
+        </section>
+
+        <aside className="panel">
+          <nav className="tabs" role="tablist">
+            {tabs.map(([k, label]) => (
+              <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
+            ))}
+          </nav>
+          <div className="panel-body">
+            {tab === 'review' && (
+              <ReviewPanel
+                game={game?.parsed ?? null}
+                hasAnalysis={!!game?.analysis}
+                result={result}
+                positions={game?.analysis?.positions ?? null}
+                ply={ply}
+                progress={progress}
+                engineError={engineError}
+                showArrow={settings.showArrow}
+                onToggleArrow={(v) => setSettings({ ...settings, showArrow: v })}
+                onAnalyze={startAnalysis}
+                onCancel={cancelAnalysis}
+                onSelectPly={goTo}
+                onOpenGames={() => setTab('games')}
+              />
+            )}
+            {tab === 'moves' && <MovesPanel game={game?.parsed ?? null} result={result} ply={explore ? -1 : ply} onSelect={goTo} />}
+            {tab === 'engine' && (
+              <EnginePanel
+                fen={currentFen}
+                lines={live.fen === currentFen ? live.lines : []}
+                enabled={settings.liveEngine}
+                busy={busy}
+                error={engineError}
+                onToggle={(v) => setSettings({ ...settings, liveEngine: v })}
+                onPlay={playUci}
+              />
+            )}
+            {tab === 'games' && (
+              <GamesPanel
+                imported={imported}
+                importErrors={importErrors}
+                library={library}
+                currentSavedId={game?.savedId}
+                onImportText={importText}
+                onOpenParsed={(g) => openGame(g)}
+                onSaveParsed={saveParsed}
+                onSaveAll={saveAll}
+                onOpenSaved={openSaved}
+                onRename={(g, name) => void updateSaved(g, { name })}
+                onMoveFolder={(g, folder) => void updateSaved(g, { folder })}
+                onDelete={(g) => void removeSaved(g)}
+                onExport={exportSaved}
+                onLoadSample={() => importText(SAMPLE_PGN)}
+              />
+            )}
+            {tab === 'settings' && <SettingsPanel settings={settings} hasAnalysis={!!game?.analysis} onChange={setSettings} />}
+          </div>
+        </aside>
+      </main>
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(<App />);
+    </script>
+  </body>
+</html>
